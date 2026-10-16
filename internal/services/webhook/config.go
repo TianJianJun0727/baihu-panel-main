@@ -128,7 +128,7 @@ func (s *Service) SaveTask(ctx context.Context, id string, p *tasks.TaskParam, s
 		task.UnifiedConfig = models.BigText(p.UnifiedConfig)
 		task.UpdatedAt = models.Now()
 		task.NextRun = nil
-		if e := tx.Select("*").Save(task).Error; e != nil {
+		if e := tx.Save(task).Error; e != nil {
 			return e
 		}
 		if e := saveRelationsTx(tx, task.ID, constant.RelationTypeTaskEnv, p.Envs, false); e != nil {
@@ -192,7 +192,7 @@ func (s *Service) SaveTask(ctx context.Context, id string, p *tasks.TaskParam, s
 		t.HeadersJSON = string(hs)
 		t.QueryJSON = string(qs)
 		t.UpdatedAt = time.Now().UnixMilli()
-		if e := tx.Select("*").Save(&t).Error; e != nil {
+		if e := tx.Save(&t).Error; e != nil {
 			return e
 		}
 		if !t.Enabled || !p.Enabled {
@@ -288,7 +288,7 @@ func (s *Service) UpdateConfig(ctx context.Context, taskID string, cfg core.Sett
 		}
 		t.CredentialVersion++
 		t.UpdatedAt = time.Now().UnixMilli()
-		if e := tx.Select("*").Save(&t).Error; e != nil {
+		if e := tx.Save(&t).Error; e != nil {
 			return e
 		}
 		if !t.Enabled {
