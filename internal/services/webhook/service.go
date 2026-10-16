@@ -109,9 +109,6 @@ func (s *Service) Start() error {
 		if os.Getenv("BH_WEBHOOK_RESUME_AFTER_RESTORE") != "true" {
 			return errors.New("Webhook paused after restore; review data then explicitly set BH_WEBHOOK_RESUME_AFTER_RESTORE=true")
 		}
-		if err = s.db.Model(&control).Update("paused", false).Error; err != nil {
-			return err
-		}
 	}
 
 	s.txMu.Lock()
@@ -123,7 +120,13 @@ func (s *Service) Start() error {
 		if e := tx.Model(&models.WebhookAttempt{}).Where("status = ?", core.Running).Updates(map[string]any{"status": core.Interrupted, "finished_at": now, "error_code": "process_interrupted"}).Error; e != nil {
 			return e
 		}
-		return tx.Model(&models.WebhookDelivery{}).Where("status = ?", core.Queued).Updates(map[string]any{"status": core.Pending, "dispatch_token": "", "next_attempt_at": 0}).Error
+		if e := tx.Model(&models.WebhookDelivery{}).Where("status = ?", core.Queued).Updates(map[string]any{"status": core.Pending, "dispatch_token": "", "next_attempt_at": 0}).Error; e != nil {
+			return e
+		}
+		if control.Paused {
+			return tx.Model(&control).Update("paused", false).Error
+		}
+		return nil
 	})
 	s.txMu.Unlock()
 	if err != nil {
@@ -524,7 +527,7 @@ func (s *Service) PauseAfterRestore(db *gorm.DB) {
 		logger.Errorf("[Webhook] restore pause persistence failed: %v", e)
 		return
 	}
-	if e := db.Select("*").Save(&models.WebhookControl{ID: "state", Paused: true}).Error; e != nil {
+	if e := db.Save(&models.WebhookControl{ID: "state", Paused: true}).Error; e != nil {
 		logger.Errorf("[Webhook] restore pause persistence failed: %v", e)
 	}
 }

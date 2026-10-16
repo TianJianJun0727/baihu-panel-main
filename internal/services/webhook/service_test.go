@@ -387,6 +387,69 @@ func TestGracefulCloseCanFinishButRestoreCannot(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+func TestRestorePauseSurvivesRestart(t *testing.T) {
+	f := setup(t)
+	f.s.PauseAfterRestore(f.db)
+	var control models.WebhookControl
+	if err := f.db.First(&control, "id = ?", "state").Error; err != nil {
+		t.Fatalf("restore pause was not persisted: %v", err)
+	}
+	if !control.Paused {
+		t.Fatal("restore pause was cleared")
+	}
+	fresh, err := New(f.db, f.runner, f.s.baseURL, f.s.prefix, f.s.contextRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BH_WEBHOOK_RESUME_AFTER_RESTORE", "false")
+	if err = fresh.Start(); err == nil {
+		fresh.Stop()
+		fresh.CloseLease()
+		t.Fatal("restart resumed without operator acknowledgement")
+	}
+	t.Setenv("BH_WEBHOOK_RESUME_AFTER_RESTORE", "true")
+	if err = fresh.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { fresh.Stop(); fresh.CloseLease() }()
+	if err = f.db.First(&control, "id = ?", "state").Error; err != nil || control.Paused {
+		t.Fatalf("explicit resume did not clear pause: paused=%v err=%v", control.Paused, err)
+	}
+}
+
+func TestFailedRecoveryKeepsRestorePause(t *testing.T) {
+	f := setup(t)
+	tr, _ := f.create(t)
+	accept(t, f, tr, input(t, `{}`, ""))
+	q, err := f.s.claim()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.s.Prepare(&core.Execution{DeliveryID: q.ID, DispatchToken: q.DispatchToken}, "log-1", nil, "echo"); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.db.Create(&models.WebhookControl{ID: "state", Paused: true}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err = f.db.Exec(fmt.Sprintf(`CREATE TRIGGER reject_recovery BEFORE UPDATE ON "%s" BEGIN SELECT RAISE(ABORT,'test recovery rejection'); END;`, (models.WebhookDelivery{}).TableName())).Error; err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := New(f.db, f.runner, f.s.baseURL, f.s.prefix, f.s.contextRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BH_WEBHOOK_RESUME_AFTER_RESTORE", "true")
+	if err = fresh.Start(); err == nil {
+		fresh.Stop()
+		fresh.CloseLease()
+		t.Fatal("recovery SQL failure was ignored")
+	}
+	var control models.WebhookControl
+	if err = f.db.First(&control, "id = ?", "state").Error; err != nil || !control.Paused {
+		t.Fatalf("failed recovery cleared restore pause: paused=%v err=%v", control.Paused, err)
+	}
+}
+
 func TestRestartDoesNotReplayRunning(t *testing.T) {
 	f := setup(t)
 	tr, _ := f.create(t)

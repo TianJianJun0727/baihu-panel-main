@@ -11,8 +11,11 @@
 - 固定基线预检及 38 个文件的应用通过。
 - `npm ci`、`npm run build`（含 `vue-tsc -b`）通过。
 - `go build -o /tmp/baihu-webhook-check .` 通过。
-- `go test -race -count=1 ./internal/webhook ./internal/services/webhook ./internal/executor ./internal/controllers ./internal/middleware ./internal/database`：协议层、控制器及 Webhook 服务的 13 项 SQLite 集成测试通过（含 race 检测）。其余目标包没有测试文件。
+- `go test -race -count=1 ./internal/webhook ./internal/services/webhook ./internal/executor ./internal/controllers ./internal/middleware ./internal/database`：协议层、控制器及 Webhook 服务的 15 项 SQLite 集成测试通过（含 race 检测）。其余目标包没有测试文件。
 - 修复了首次保存未持久化的问题：GORM 的显式 `Select("*")` 会关闭 `Save` 在更新零行时的插入回退；移除该选择器，保留 `Save` 默认的全字段更新及首次插入行为。
+- 恢复保护回归：首次暂停标记持久化、重启需显式确认、恢复事务失败保留暂停标记，两项新增测试均已先失败再通过；清除暂停标记与恢复记录使用同一事务。
+- 受影响包的 `go vet` 通过；`go test ./internal/... ./agent/... . -skip '^TestParseBiliBiliToolProManifest$'` 通过，显式跳过上游依赖缺失 Windows 本地文件的测试；不包含 Windows 托盘模块。
+- 相对固定基线 `ddc01545fa5cd999cbdeda9f88ddf7063a4cd5c0` 审阅完整功能 diff，并在修复恢复保护问题后复核，Standards 与 Spec 两轴均无剩余 finding；这不代表下述已知实现缺口已补齐。
 - 源码包安装器与源码约束的 16 项 Python 检查通过。
 - 未修改的上游基线执行 `go test ./...` 失败：`cmd/tray` 依赖 Windows API，不能在 macOS 编译；`TestParseBiliBiliToolProManifest` 依赖缺失的 Windows 本地文件。因此未获得全量回归通过结果。
 - 未进行浏览器、HTTP 端到端、故障注入或部署验收。功能保持默认关闭。
