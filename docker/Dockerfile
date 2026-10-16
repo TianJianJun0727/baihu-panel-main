@@ -1,0 +1,163 @@
+ARG BASE_TAG=base
+# ================================
+# Stage 1: Build frontend
+# ================================
+FROM --platform=$BUILDPLATFORM node:20-alpine AS frontend-builder
+
+WORKDIR /app/web
+
+# Copy package files
+COPY web/package*.json ./
+
+# Install dependencies using cache mount for npm
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci
+
+# Copy frontend source
+COPY web/ ./
+
+# Build frontend
+RUN npm run build
+
+# ================================
+# Stage 0: Generate build info
+# ================================
+FROM alpine:3.19 AS build-info
+
+ARG VERSION
+ARG BUILD_TIME
+
+# 生成版本信息文件，确保主服务和 Agent 使用相同的值（使用东八区时间）
+RUN VERSION_VAL="${VERSION:-dev-$(TZ=Asia/Shanghai date '+%Y%m%d%H%M%S')}" && \
+    BUILD_TIME_VAL="${BUILD_TIME:-$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S')}" && \
+    mkdir -p /build-info && \
+    echo "${VERSION_VAL}" > /build-info/version.txt && \
+    echo "${BUILD_TIME_VAL}" > /build-info/build_time.txt
+
+# ================================
+# Stage 2: Build backend
+# ================================
+FROM --platform=$BUILDPLATFORM golang:1.26 AS backend-builder
+
+ARG TARGETOS
+ARG TARGETARCH
+
+
+WORKDIR /app
+
+# Copy build info
+COPY --from=build-info /build-info /build-info
+
+# Go mod files
+COPY go.mod go.sum ./
+RUN go env -w GOPROXY=https://goproxy.cn,direct
+# Using Go build cache mount can significantly speed up consecutive builds
+RUN --mount=type=cache,target=/go/pkg/mod \
+    go mod download
+
+# Copy backend source
+COPY . .
+
+# Copy frontend dist (needed for embedding)
+COPY --from=frontend-builder /app/web/dist ./internal/static/dist
+
+# Generate Swagger (Optional: better to commit docs and only copy, but if needed, install once)
+# If openapi_docs exists, just use it, otherwise generate.
+# Here we avoid go run @latest by copying it if you have it locally.
+# If you don't, we install it once to the image.
+RUN go install github.com/swaggo/swag/cmd/swag@latest
+RUN swag init -g main.go -o ./openapi_docs
+
+# Build Go binary using cache mounts for faster builds
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    chmod +x build/build-go.sh && \
+    ./build/build-go.sh server "${TARGETOS}" "${TARGETARCH}" /app/baihu
+
+# ================================
+# Stage 3: Build Agent (all platforms)
+# ================================
+FROM --platform=$BUILDPLATFORM golang:1.26 AS agent-builder
+
+WORKDIR /app
+
+# Copy build info
+COPY --from=build-info /build-info /build-info
+
+# Using Go build cache mount
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod \
+    go mod download
+
+# Copy source needed for agent
+COPY internal/ ./internal/
+COPY agent/ ./agent/
+COPY build/build-go.sh ./build/build-go.sh
+
+# Build agent for all platforms and package as tar.gz
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    chmod +x build/build-go.sh && \
+    ./build/build-go.sh agents /opt/agent
+# ================================
+# Stage 4: Runtime Base (公共运行时底座 - 单一真理源)
+# ================================
+ARG BASE_TAG
+FROM ghcr.io/engigu/baihu:${BASE_TAG} AS runtime-base
+
+ENV TZ=Asia/Shanghai
+ENV LANG=C.UTF-8
+ENV LC_ALL=C.UTF-8
+ENV MISE_DATA_DIR=/app/envs/mise
+ENV MISE_CONFIG_DIR=/app/envs/mise
+ENV PATH="/app/envs/mise/shims:/app/envs/mise/bin:$PATH"
+
+WORKDIR /app
+
+# Copy configs and entrypoint
+COPY configs ./configs
+COPY example ./example
+COPY builtin/ /www/builtin
+COPY docker/docker-entrypoint.sh .
+COPY docker/mise-hook.sh /etc/profile.d/mise-hook.sh
+
+RUN chmod +x docker-entrypoint.sh \
+    && cat /etc/profile.d/mise-hook.sh >> /etc/bash.bashrc \
+    && echo "set encoding=utf-8" >> /etc/vim/vimrc \
+    && ln -sf /app/baihu /usr/local/bin/baihu
+
+ENV BH_ROOT_DIR=/app
+ENV MISE_TRUSTED_CONFIG_PATHS=/app/data/scripts
+
+EXPOSE 8052
+
+ENTRYPOINT ["./docker-entrypoint.sh"]
+
+# ================================
+# Stage 5: CI Assembly (专供 CI 极速装配 Target: ci)
+# ================================
+FROM runtime-base AS ci
+
+# Copy Go binary (预编译好的目标架构主二进制)
+COPY baihu .
+
+# Copy frontend assets to /www/baihu
+COPY web/dist /www/baihu
+
+# Copy agent binaries to /opt/agent
+COPY data/agent /opt/agent
+
+# ================================
+# Stage 6: Full Release (本地全量构建默认末尾阶段，保持原有自包含编译)
+# ================================
+FROM runtime-base AS full
+
+# Copy Go binary
+COPY --from=backend-builder /app/baihu .
+
+# Copy frontend assets to /www/baihu (No embed in Docker)
+COPY --from=frontend-builder /app/web/dist /www/baihu
+
+# Copy agent binaries to /opt/agent
+COPY --from=agent-builder /opt/agent /opt/agent
+
