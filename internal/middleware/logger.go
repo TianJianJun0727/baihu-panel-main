@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"fmt"
+	core "github.com/engigu/baihu-panel/internal/webhook"
 	"time"
 
 	"github.com/engigu/baihu-panel/internal/logger"
@@ -24,9 +25,7 @@ func GinLogger() gin.HandlerFunc {
 		clientIP := c.ClientIP()
 		method := c.Request.Method
 
-		if query != "" {
-			path = path + "?" + query
-		}
+		path = core.SafeLogURL(path, query)
 
 		// 格式化延迟时间
 		var latencyStr string
@@ -55,7 +54,11 @@ func GinRecovery() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		defer func() {
 			if err := recover(); err != nil {
-				logger.Errorf("[HTTP] Panic: %v | %s", err, c.Request.URL.Path)
+				if core.SafeLogURL(c.Request.URL.Path, "") != c.Request.URL.Path {
+					logger.Errorf("[HTTP] Panic in Webhook handler | %s", core.SafeLogURL(c.Request.URL.Path, ""))
+				} else {
+					logger.Errorf("[HTTP] Panic: %v | %s", err, c.Request.URL.Path)
+				}
 				if !c.Writer.Written() {
 					// 返回真实 500 + JSON 信封，避免空 body 导致前端 res.json() 抛异常
 					utils.ServerError(c, "服务器内部错误")

@@ -75,6 +75,7 @@ func initAuthorizedAPIRoutes(api *gin.RouterGroup, c *Controllers) {
 		{
 			registerDashboardRoutes(adminOnly, c)
 			registerTaskRoutes(adminOnly, c)
+			registerWebhookAdmin(adminOnly, c)
 			registerEnvRoutes(adminOnly, c)
 			registerScriptRoutes(adminOnly, c)
 			registerFileRoutes(adminOnly, c)
@@ -356,9 +357,9 @@ func registerInterconnectRoutes(g *gin.RouterGroup, c *Controllers) {
 		interconnect.POST("/sync/script", c.Interconnect.SyncScript)
 		interconnect.POST("/sync/env", c.Interconnect.SyncEnv)
 		interconnect.POST("/sync/task", c.Interconnect.SyncTask)
-		
+
 		interconnect.GET("/child/status", c.Interconnect.GetChildStatus)
-		
+
 		// 代理模式 (面板穿越)
 		interconnect.Any("/proxy/:node_id/*path", c.Interconnect.ProxyRequest)
 	}
@@ -395,4 +396,3 @@ func registerAppRoutes(g *gin.RouterGroup, c *Controllers) {
 		apps.DELETE("/:id", c.App.RemoveApp)
 	}
 }
-

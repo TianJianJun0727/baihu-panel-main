@@ -21,6 +21,11 @@ var travelProxyClient = &http.Client{
 
 func TravelProxyMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		rel := strings.TrimPrefix(c.Request.URL.Path, strings.TrimSuffix(services.GetConfig().Server.URLPrefix, "/"))
+		if rel == "/hooks" || strings.HasPrefix(rel, "/hooks/") {
+			c.Next()
+			return
+		}
 		// 1. 检查是否存在 active_interconnect_node_id Cookie
 		nodeID, err := c.Cookie(constant.CookieActiveInterconnectNodeID)
 		if err != nil || nodeID == "" {
@@ -64,7 +69,7 @@ func TravelProxyMiddleware() gin.HandlerFunc {
 				if strings.Contains(c.GetHeader("Accept"), "text/html") {
 					c.SetCookie(constant.CookieActiveInterconnectNodeID, "", -1, "/", "", false, false)
 					c.Header("Content-Type", "text/html; charset=utf-8")
-					c.String(200, `<p>与子节点连接失败，正在自动返回主节点...</p><script>document.cookie="` + constant.CookieActiveInterconnectNodeID + `=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;"; window.location.href="/";</script>`)
+					c.String(200, `<p>与子节点连接失败，正在自动返回主节点...</p><script>document.cookie="`+constant.CookieActiveInterconnectNodeID+`=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;"; window.location.href="/";</script>`)
 					c.Abort()
 					return
 				}
@@ -91,7 +96,7 @@ func TravelProxyMiddleware() gin.HandlerFunc {
 
 		// 复制请求头
 		req.Header = c.Request.Header.Clone()
-		
+
 		// 覆盖认证授权 Header 确保子节点鉴权通过
 		if node.Token != "" {
 			req.Header.Set("Authorization", "Bearer "+node.Token)
@@ -110,7 +115,7 @@ func TravelProxyMiddleware() gin.HandlerFunc {
 			if strings.Contains(c.GetHeader("Accept"), "text/html") {
 				c.SetCookie(constant.CookieActiveInterconnectNodeID, "", -1, "/", "", false, false)
 				c.Header("Content-Type", "text/html; charset=utf-8")
-				c.String(200, `<p>与子节点连接失败，正在自动返回主节点...</p><script>document.cookie="` + constant.CookieActiveInterconnectNodeID + `=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;"; window.location.href="/";</script>`)
+				c.String(200, `<p>与子节点连接失败，正在自动返回主节点...</p><script>document.cookie="`+constant.CookieActiveInterconnectNodeID+`=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;"; window.location.href="/";</script>`)
 				c.Abort()
 				return
 			}

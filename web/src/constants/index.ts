@@ -136,6 +136,7 @@ export function getTaskTypeConfig(type?: string): TaskTypeConfigItem {
 export const TRIGGER_TYPE = {
   CRON: 'cron',
   BAIHU_STARTUP: 'baihu_startup',
+  WEBHOOK: 'webhook',
 } as const
 
 // Agent 同步模式

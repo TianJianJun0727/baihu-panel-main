@@ -19,6 +19,7 @@ import (
 )
 
 type TaskController struct {
+	nativeWebhook   *WebhookController
 	taskService     *tasks.TaskService
 	executorService *tasks.ExecutorService
 	agentWSManager  *services.AgentWSManager
@@ -79,6 +80,7 @@ func getRepoPhysicalPath(targetPath, dirName, sourceURL, branch string) string {
 	}
 	return absPath
 }
+
 // CreateTask 创建任务
 // @Summary 创建任务
 // @Description 创建一个新的任务
@@ -95,6 +97,9 @@ func (tc *TaskController) CreateTask(c *gin.Context) {
 
 	if err := c.ShouldBindJSON(&req); err != nil {
 		utils.BadRequest(c, err.Error())
+		return
+	}
+	if tc.handleWebhookCreate(c, &req) {
 		return
 	}
 
@@ -234,6 +239,16 @@ func (tc *TaskController) BulkSaveTask(c *gin.Context) {
 		return
 	}
 
+	for _, req := range reqs {
+		if req.TriggerType == "webhook" {
+			utils.BadRequest(c, "Webhook 配置不支持批量导入，请在任务管理页创建")
+			return
+		}
+		if existing := tc.taskService.GetTaskByID(req.ID); existing != nil && existing.TriggerType == "webhook" {
+			utils.BadRequest(c, "Webhook 任务不支持批量覆盖")
+			return
+		}
+	}
 	for _, req := range reqs {
 		param := tasks.TaskParam{
 			Name:          req.Name,
@@ -401,6 +416,9 @@ func (tc *TaskController) UpdateTask(c *gin.Context) {
 
 	if err := c.ShouldBindJSON(&req); err != nil {
 		utils.BadRequest(c, err.Error())
+		return
+	}
+	if tc.handleWebhookUpdate(c, &req) {
 		return
 	}
 
@@ -738,7 +756,6 @@ func (tc *TaskController) BatchUpdateTasks(c *gin.Context) {
 		"updated_ids": updatedIDs,
 	})
 }
-
 
 func (tc *TaskController) BatchDeleteTasks(c *gin.Context) {
 	var req struct {

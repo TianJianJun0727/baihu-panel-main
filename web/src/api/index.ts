@@ -1,3 +1,4 @@
+import type { WebhookSettings } from "./webhook"
 // 获取 base URL（从后端注入的全局变量）
 const BASE_URL = (window as any).__BASE_URL__ || ''
 const API_VERSION = (window as any).__API_VERSION__ || '/api/v1'
@@ -702,6 +703,7 @@ export interface FileNode {
 }
 
 export interface Task {
+  webhook?: WebhookSettings & { endpoint_id?: string; url?: string; url_once?: string }
   id: string
   name: string
   remark: string

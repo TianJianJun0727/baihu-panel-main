@@ -5,10 +5,12 @@ import (
 	"github.com/engigu/baihu-panel/internal/executor"
 	"github.com/engigu/baihu-panel/internal/models"
 	"github.com/engigu/baihu-panel/internal/utils"
+	core "github.com/engigu/baihu-panel/internal/webhook"
 )
 
 // TaskCreateReq 任务创建请求
 type TaskCreateReq struct {
+	Webhook       *core.Settings       `json:"webhook,omitempty"`
 	Name          string               `json:"name" binding:"required" example:"测试任务"`
 	Remark        string               `json:"remark" example:"备注信息"`
 	Command       string               `json:"command" example:"echo 'Hello World'"`
@@ -52,6 +54,7 @@ func (r *TaskCreateReq) GetAppConfig() *models.AppTaskConfig {
 
 // TaskUpdateReq 任务更新请求
 type TaskUpdateReq struct {
+	Webhook       *core.Settings       `json:"webhook,omitempty"`
 	Name          string               `json:"name" example:"测试任务"`
 	Remark        string               `json:"remark" example:"备注信息"`
 	Command       string               `json:"command" example:"echo 'Hello World'"`
@@ -122,9 +125,9 @@ type TaskBatchUpdateFilter struct {
 
 // TaskBatchUpdateReq 任务批量更新请求
 type TaskBatchUpdateReq struct {
-	IDs          []string              `json:"ids"`
+	IDs          []string               `json:"ids"`
 	Filter       *TaskBatchUpdateFilter `json:"filter"`
-	UpdateFields TaskBatchUpdateFields `json:"update_fields" binding:"required"`
+	UpdateFields TaskBatchUpdateFields  `json:"update_fields" binding:"required"`
 }
 
 // TaskVO 任务视图对象

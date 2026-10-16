@@ -14,6 +14,10 @@ import (
 )
 
 var allModels = []interface{}{
+	&models.WebhookTrigger{},
+	&models.WebhookDelivery{},
+	&models.WebhookAttempt{},
+	&models.WebhookControl{},
 	&models.AppLog{},
 	&models.User{},
 	&models.Task{},
@@ -42,7 +46,7 @@ func Migrate() error {
 		res := DB.Where(&models.Setting{Section: constant.SectionSystem, Key: constant.KeySchemaSignature}).Limit(1).Find(&sigSetting)
 		if res.RowsAffected > 0 && string(sigSetting.Value) == sig {
 			logger.Info("[Database] 模型指纹一致，跳过自动表结构同步")
-			
+
 			// 即使表结构一致，也要执行后置数据迁移（内部有幂等检查），防止有漏网之鱼
 			logger.Info("[Database] 正在执行后置数据迁移...")
 			if err := postMigrations(); err != nil {

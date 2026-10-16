@@ -13,6 +13,7 @@ import (
 )
 
 type Controllers struct {
+	Webhook      *controllers.WebhookController
 	Task         *controllers.TaskController
 	Auth         *controllers.AuthController
 	Env          *controllers.EnvController
@@ -79,6 +80,7 @@ func Setup(c *Controllers) *gin.Engine {
 	// 4. [ location /api/agent ] Agent 相关 API 路由组
 	initAgentAPIRoutes(root, c)
 	initOpenAPIV1Routes(root, c)
+	registerWebhookIngress(root, c)
 
 	// =========================================================================
 	// [ location / ] 全局 404 兜底与 SPA 渲染
@@ -95,6 +97,11 @@ func Setup(c *Controllers) *gin.Engine {
 
 		// 解析实际的相对路径
 		relPath := strings.TrimPrefix(path, urlPrefix)
+		if relPath == "/hooks" || strings.HasPrefix(relPath, "/hooks/") {
+			ctx.JSON(404, gin.H{"error": "not_found"})
+			return
+		}
+
 		if !strings.HasPrefix(relPath, "/") {
 			relPath = "/" + relPath
 		}

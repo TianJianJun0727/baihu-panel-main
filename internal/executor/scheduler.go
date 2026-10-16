@@ -82,6 +82,7 @@ type ExecutionRequest struct {
 
 // ExecutionMetadata 执行额外元数据
 type ExecutionMetadata struct {
+	Webhook      *WebhookExecution
 	GoID         int64  // 关联的 goroutine ID
 	RetryIndex   int    // 当前重试索引
 	TempFilePath string // 临时文件路径 (执行完成后由调度器自动清理)
@@ -200,8 +201,8 @@ type Scheduler struct {
 	runningTasks map[string]context.CancelFunc // 记录运行中的任务，用于停止 (TaskID -> CancelFunc)
 	runningExecs map[string]context.CancelFunc // 记录运行中的执行，用于停止 (LogID -> CancelFunc)
 
-	workers      []WorkerStatus
-	workerMu     sync.RWMutex
+	workers  []WorkerStatus
+	workerMu sync.RWMutex
 }
 
 // NewScheduler 创建调度器
@@ -300,13 +301,25 @@ func (s *Scheduler) Stop() {
 
 // Enqueue 将任务加入队列
 func (s *Scheduler) Enqueue(req *ExecutionRequest) error {
+	if req == nil {
+		return fmt.Errorf("nil execution request")
+	}
+	s.mu.RLock()
+	select {
+	case <-s.stopCh:
+		s.mu.RUnlock()
+		return fmt.Errorf("scheduler stopped")
+	default:
+	}
 	select {
 	case s.taskQueue <- req:
+		s.mu.RUnlock()
 		if s.handler != nil {
 			s.handler.OnTaskScheduled(req)
 		}
 		return nil
 	default:
+		s.mu.RUnlock()
 		// 队列满，返回错误
 		return fmt.Errorf("任务队列已满")
 	}
@@ -410,6 +423,10 @@ func (s *Scheduler) worker(id int) {
 func (s *Scheduler) executeTask(req *ExecutionRequest) (*ExecutionResult, error) {
 	defer func() {
 		if r := recover(); r != nil {
+			if req != nil && req.Metadata.Webhook != nil && s.handler != nil {
+				s.handler.OnTaskFailed(req, fmt.Errorf("webhook executor panic"))
+			}
+
 			s.logger.Errorf("[Scheduler] 任务 %s 执行过程中发生 Panic: %v", req.TaskID, r)
 		}
 		if req != nil && req.Metadata.TempFilePath != "" {
@@ -590,7 +607,10 @@ func (s *Scheduler) executeTask(req *ExecutionRequest) (*ExecutionResult, error)
 		if execResult != nil {
 			// 只要有执行结果（即使执行失败），都认为是任务完成了（包含输出）
 			s.handler.OnTaskCompleted(req, result)
-		} else if execErr != nil {
+		} else if execErr != nil || req.Type == TaskTypeWebhook {
+			if execErr == nil {
+				execErr = fmt.Errorf("executor returned no result")
+			}
 			// 只有在完全没有结果的情况下（如无法启动、Panic等），才认为是任务失败
 			s.handler.OnTaskFailed(req, execErr)
 		}

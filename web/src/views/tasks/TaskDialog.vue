@@ -22,6 +22,9 @@ import TaskAdvancedConfig from './components/TaskAdvancedConfig.vue'
 import TaskCronConfig from './components/TaskCronConfig.vue'
 import TaskLangConfig from './components/TaskLangConfig.vue'
 import TaskTagsConfig from './components/TaskTagsConfig.vue'
+import TaskWebhookConfig from './components/TaskWebhookConfig.vue'
+import { defaultWebhookSettings, type WebhookSettings } from '@/api/webhook'
+
 
 const props = defineProps<{
   open: boolean
@@ -42,6 +45,17 @@ const allAgents = ref<Agent[]>([])
 const selectedEnvIds = ref<string[]>([])
 const selectedAgentId = ref<string>('local')
 const selectedTriggerType = ref<string>('cron')
+const webhookSettings = ref<WebhookSettings>(defaultWebhookSettings())
+const webhookURLOnce = ref('')
+const triggerLabels: Record<string,string> = { cron: '周期调度', baihu_startup: '随服务自启', webhook: 'Webhook 请求' }
+const triggerLabel = computed(() => triggerLabels[selectedTriggerType.value] || '未知触发方式')
+const triggerDescriptions: Record<string,string> = { cron: '遵循标准 Cron 表达式进行周期性自动化计划触发', baihu_startup: '在白虎面板系统服务启动时自动触发执行一次', webhook: '外部 POST 请求触发，保存后生成独立 URL' }
+const triggerDescription = computed(() => triggerDescriptions[selectedTriggerType.value] || '')
+watch(selectedTriggerType, value => {
+ webhookURLOnce.value = ''
+ if (value === TRIGGER_TYPE.WEBHOOK) { selectedAgentId.value='local'; form.value.schedule=''; form.value.retry_count=0; form.value.random_range=0 }
+})
+
 const envSearchQuery = ref('')
 // 为每个执行位置保存独立的工作目录配置
 const workDirCache = ref<Record<string, string>>({})
@@ -97,6 +111,7 @@ const notificationConfigRef = ref<InstanceType<typeof TaskNotificationConfig> | 
 
 watch(() => props.open, async (val: boolean) => {
   if (val) {
+    webhookSettings.value=defaultWebhookSettings(); webhookURLOnce.value=''
     if (props.isBatch) {
       form.value = {}
       selectedLangs.value = []
@@ -254,6 +269,11 @@ async function save() {
     form.value.envs = selectedEnvIds.value.join(',')
     form.value.type = 'task'
     form.value.trigger_type = selectedTriggerType.value
+    if (selectedTriggerType.value === TRIGGER_TYPE.WEBHOOK) {
+      selectedAgentId.value = 'local'; form.value.schedule = ''; form.value.retry_count = 0; form.value.random_range = 0
+      form.value.webhook = webhookSettings.value
+    } else { delete form.value.webhook }
+
     form.value.agent_id = selectedAgentId.value === 'local' ? null : selectedAgentId.value
 
     // 保存语言环境配置
@@ -322,16 +342,30 @@ async function save() {
         }
       }
       toast.success(`成功批量更新 ${res.count} 个任务的配置`)
-    } else if (props.isEdit && form.value.id) {
+    } else if (form.value.id) {
       const task = await api.tasks.update(form.value.id, form.value)
+      if (task.webhook) {
+        webhookSettings.value = task.webhook
+        if (task.webhook.url_once) webhookURLOnce.value = task.webhook.url_once
+      }
+      form.value.id = task.id
+      form.value.enabled = task.enabled
+
       await notificationConfigRef.value?.saveConfig(task.id)
       toast.success('任务已更新')
     } else {
       const task = await api.tasks.create(form.value)
+      if (task.webhook) {
+        webhookSettings.value = task.webhook
+        if (task.webhook.url_once) webhookURLOnce.value = task.webhook.url_once
+      }
+      form.value.id = task.id
+      form.value.enabled = task.enabled
+
       await notificationConfigRef.value?.saveConfig(task.id)
       toast.success('任务已创建')
     }
-    emit('update:open', false)
+    if (selectedTriggerType.value !== TRIGGER_TYPE.WEBHOOK || props.isBatch) emit('update:open', false)
     emit('saved')
   } catch (error: any) {
     toast.error('保存失败', {
@@ -488,14 +522,14 @@ async function save() {
                           <Clock v-if="selectedTriggerType === TRIGGER_TYPE.CRON" class="h-4 w-4 text-primary shrink-0" />
                           <Rocket v-else class="h-4 w-4 text-amber-500 shrink-0" />
                           <span class="text-xs font-bold text-foreground">
-                            {{ selectedTriggerType === TRIGGER_TYPE.CRON ? '周期调度' : '随服务自启' }}
+                            {{ triggerLabel }}
                           </span>
                           <span class="text-[10px] px-1.5 py-0.5 rounded font-medium" :class="selectedTriggerType === TRIGGER_TYPE.CRON ? 'bg-primary/10 text-primary' : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'">
-                            {{ selectedTriggerType === TRIGGER_TYPE.CRON ? 'Cron 计划' : '启动自启' }}
+                            {{ triggerLabel }}
                           </span>
                         </div>
                         <p class="text-[11px] text-muted-foreground">
-                          {{ selectedTriggerType === TRIGGER_TYPE.CRON ? '遵循标准 Cron 表达式进行周期性自动化计划触发' : '在白虎面板系统服务启动时自动触发执行一次' }}
+                          {{ triggerDescription }}
                         </p>
                       </div>
                       <div class="self-start sm:self-auto shrink-0">
@@ -505,11 +539,12 @@ async function save() {
                               <div class="flex items-center gap-1.5 truncate">
                                 <Clock v-if="selectedTriggerType === TRIGGER_TYPE.CRON" class="h-3.5 w-3.5 text-primary shrink-0" />
                                 <Rocket v-else-if="selectedTriggerType === TRIGGER_TYPE.BAIHU_STARTUP" class="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                                <span>{{ selectedTriggerType === TRIGGER_TYPE.BAIHU_STARTUP ? '系统启动' : '定时周期' }}</span>
+                                <span>{{ triggerLabel }}</span>
                               </div>
                             </SelectValue>
                           </SelectTrigger>
                           <SelectContent>
+ <SelectItem :value="TRIGGER_TYPE.WEBHOOK" class="text-xs"><div class="flex items-center gap-2"><Zap class="h-3.5 w-3.5" /><span>Webhook 请求</span></div></SelectItem>
                             <SelectItem :value="TRIGGER_TYPE.CRON" class="text-xs">
                               <div class="flex items-center gap-2">
                                 <Clock class="h-3.5 w-3.5 text-primary shrink-0" />
@@ -531,6 +566,7 @@ async function save() {
               </div>
             </section>
 
+            <TaskWebhookConfig v-if="selectedTriggerType === TRIGGER_TYPE.WEBHOOK && !isBatch" v-model="webhookSettings" :task-id="form.id" :open="open" :once-url="webhookURLOnce" @credential="webhookURLOnce = $event" />
             <!-- 执行配置 Section (普通任务模式) -->
             <section class="space-y-4">
               <div class="flex items-center gap-2 mb-2">

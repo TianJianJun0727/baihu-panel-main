@@ -14,20 +14,20 @@ const (
 	DefaultTaskTimeout = 30
 
 	// Settings Section 常量
-	SectionSite         = "site"
-	SectionSystem       = "system"
-	SectionScheduler    = "scheduler"
-	SectionSecurity     = "security"
-	SectionNotify       = "notify"
+	SectionSite      = "site"
+	SectionSystem    = "system"
+	SectionScheduler = "scheduler"
+	SectionSecurity  = "security"
+	SectionNotify    = "notify"
 
 	// Site Settings Key 常量
 	KeyTitle        = "title"
 	KeySubtitle     = "subtitle"
 	KeyIcon         = "icon"
-	KeyPageSize          = "page_size"
-	KeyCookieDays        = "cookie_days"
-	KeyOpenapiToken      = "openapi_token"
-	KeyActiveWebUI       = "active_webui"
+	KeyPageSize     = "page_size"
+	KeyCookieDays   = "cookie_days"
+	KeyOpenapiToken = "openapi_token"
+	KeyActiveWebUI  = "active_webui"
 
 	// 容器内存与缓存回收设置 Key 常量
 	KeyCacheTrimEnabled = "cache_trim_enabled" // 智能内存回收总开关
@@ -61,7 +61,7 @@ const (
 	KeyOauth2UserKey     = "oauth2_user_key"     // 用户唯一标识键（缺省自动嗅探 sub / id / login）
 
 	// System Settings Key 常量
-	KeyInitialized = "initialized"
+	KeyInitialized               = "initialized"
 	KeyUnifiedTaskConfigMigrated = "unified_task_config_migrated"
 	// KeyLogRetention = "log_retention" // Deprecated
 
@@ -120,10 +120,10 @@ const (
 	EventTaskCancelled = "task_cancelled"
 
 	// 其他事件类型
-	EventSystemNotice = "system_notice"
-	EventSchedulerLog = "scheduler_log"
-	EventNotifySent   = "notify_sent"
-	EventAppLogAdded  = "app_log_added"
+	EventSystemNotice   = "system_notice"
+	EventSchedulerLog   = "scheduler_log"
+	EventNotifySent     = "notify_sent"
+	EventAppLogAdded    = "app_log_added"
 	EventBackupRestored = "backup_restored"
 
 	// AppStore 统计与遥测 URL 常量
@@ -185,6 +185,7 @@ const (
 	// 触发类型
 	TriggerTypeCron         = "cron"
 	TriggerTypeBaihuStartup = "baihu_startup"
+	TriggerTypeWebhook      = "webhook"
 
 	// Agent 状态
 	AgentStatusOnline  = "online"
@@ -232,10 +233,10 @@ const (
 	ScriptsDirPlaceholder = "$SCRIPTS_DIR$"
 
 	// 容器 Page Cache 智能控存相关环境变量 Key
-	EnvKeyMiseDataDir   = "MISE_DATA_DIR"
-	EnvKeyCacheTrimSpec = "BH_CACHE_TRIM_SPEC"
-	EnvKeyCacheMaxMB      = "BH_CACHE_MAX_MB"
-	EnvKeyCacheTrimDirs   = "BH_CACHE_TRIM_DIRS"
+	EnvKeyMiseDataDir      = "MISE_DATA_DIR"
+	EnvKeyCacheTrimSpec    = "BH_CACHE_TRIM_SPEC"
+	EnvKeyCacheMaxMB       = "BH_CACHE_MAX_MB"
+	EnvKeyCacheTrimDirs    = "BH_CACHE_TRIM_DIRS"
 	EnvKeyMemWatermarkRate = "BH_MEM_WATERMARK_RATE"
 
 	// 容器 Page Cache 智能控存默认配置
@@ -277,9 +278,9 @@ var DefaultIcon = `<svg t="1766107903919" class="icon" viewBox="0 0 1024 1024" v
 // DefaultSettings 默认系统设置
 var DefaultSettings = map[string]map[string]string{
 	SectionSite: {
-		KeyTitle:       "白虎面板",
-		KeySubtitle:    "极致轻量、高性能的自动化任务调度平台",
-		KeyIcon:        DefaultIcon,
+		KeyTitle:            "白虎面板",
+		KeySubtitle:         "极致轻量、高性能的自动化任务调度平台",
+		KeyIcon:             DefaultIcon,
 		KeyPageSize:         "10",
 		KeyCookieDays:       "7",
 		KeyActiveWebUI:      "default",

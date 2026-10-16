@@ -182,7 +182,8 @@ function getShortLangName(name: string): string {
       </code>
 
       <div class="hidden lg:flex w-24 lg:w-28 shrink-0 flex-col items-start justify-center gap-1 overflow-hidden">
-        <span v-if="task.trigger_type === TRIGGER_TYPE.BAIHU_STARTUP" class="text-[10px] leading-tight bg-blue-500/10 text-blue-500 px-2 py-1 rounded-md">服务启动时</span>
+        <span v-if="task.trigger_type === TRIGGER_TYPE.WEBHOOK" class="text-xs rounded-md px-2 py-1 bg-primary/10 text-primary">Webhook</span>
+<span v-else-if="task.trigger_type === TRIGGER_TYPE.BAIHU_STARTUP" class="text-[10px] leading-tight bg-blue-500/10 text-blue-500 px-2 py-1 rounded-md">服务启动时</span>
         <code v-else-if="task.schedule" class="text-muted-foreground text-xs bg-muted/40 px-1.5 py-0.5 rounded truncate font-mono tabular-nums">{{ task.schedule }}</code>
       </div>
 
@@ -201,7 +202,7 @@ function getShortLangName(name: string): string {
       </span>
 
       <span class="w-24 shrink-0 flex justify-center">
-        <Button variant="ghost" size="icon" class="h-6 w-6" @click="$emit('run', task.id)" :disabled="executingTaskId === task.id">
+        <Button variant="ghost" size="icon" class="h-6 w-6" @click="$emit('run', task.id)" :disabled="executingTaskId === task.id || task.trigger_type === TRIGGER_TYPE.WEBHOOK">
           <Loader2 v-if="executingTaskId === task.id" class="h-3 w-3 animate-spin" />
           <Play v-else class="h-3 w-3" />
         </Button>
@@ -299,7 +300,8 @@ function getShortLangName(name: string): string {
       <div class="space-y-1 text-xs text-muted-foreground">
         <div class="flex items-center gap-2 text-[11px]">
           <span class="w-10 shrink-0 font-medium opacity-70">定时:</span>
-          <span v-if="task.trigger_type === TRIGGER_TYPE.BAIHU_STARTUP" class="text-[10px] bg-blue-500/10 text-blue-500 px-1.5 py-0.5 rounded">服务启动时</span>
+          <span v-if="task.trigger_type === TRIGGER_TYPE.WEBHOOK" class="text-xs rounded-md px-2 py-1 bg-primary/10 text-primary">Webhook</span>
+<span v-else-if="task.trigger_type === TRIGGER_TYPE.BAIHU_STARTUP" class="text-[10px] bg-blue-500/10 text-blue-500 px-1.5 py-0.5 rounded">服务启动时</span>
           <code v-else-if="task.schedule" class="text-xs bg-muted/40 px-1.5 py-0.5 rounded font-mono">{{ task.schedule }}</code>
         </div>
         <div class="flex items-start gap-2 text-[11px]">
@@ -310,7 +312,7 @@ function getShortLangName(name: string): string {
 
       <div class="flex items-center justify-between pt-1.5 border-t border-border/40 text-xs" @click.stop>
         <div class="flex items-center gap-1.5">
-          <Button variant="ghost" size="sm" class="h-7 text-xs px-2" @click="$emit('run', task.id)" :disabled="executingTaskId === task.id">
+          <Button variant="ghost" size="sm" class="h-7 text-xs px-2" @click="$emit('run', task.id)" :disabled="executingTaskId === task.id || task.trigger_type === TRIGGER_TYPE.WEBHOOK">
             <Play class="h-3 w-3 mr-1" /> 执行
           </Button>
           <Button variant="ghost" size="sm" class="h-7 text-xs px-2" @click="$emit('viewLogs', task.id)">

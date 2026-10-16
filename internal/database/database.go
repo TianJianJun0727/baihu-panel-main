@@ -84,8 +84,9 @@ func Init(cfg *Config) error {
 		if cfg.Type == "sqlite" {
 			// SQLite 特殊优化：开启 WAL 模式，提升并发性能，限制单写连接
 			sqlDB.SetMaxOpenConns(1)
-			sqlDB.Exec("PRAGMA journal_mode=WAL")
-			sqlDB.Exec("PRAGMA synchronous=NORMAL")
+			if err := configureWebhookSQLite(sqlDB); err != nil {
+				return err
+			}
 		} else {
 			// MySQL / PostgreSQL 连接池自适应轻量化：
 			// 限制空闲连接保活时间为 30 秒，并发高峰过后自动销毁空闲连接并回收驱动 Watcher 协程

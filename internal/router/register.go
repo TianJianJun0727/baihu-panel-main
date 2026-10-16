@@ -58,6 +58,7 @@ func RegisterControllers() *Controllers {
 	// 初始化并返回控制器
 	return &Controllers{
 		Task:         taskController,
+		Webhook:      registerNativeWebhook(taskController),
 		Auth:         controllers.NewAuthController(userService, settingsService, loginLogService),
 		Env:          envController,
 		Script:       controllers.NewScriptController(scriptService),
@@ -85,8 +86,14 @@ func RegisterControllers() *Controllers {
 
 // StopCron 停止计划任务服务
 func StopCron() {
+	if nativeWebhookService != nil {
+		nativeWebhookService.Stop()
+	}
 	if executorService != nil {
 		executorService.Stop()
+		if nativeWebhookService != nil {
+			nativeWebhookService.CloseLease()
+		}
 	}
 	tasks.GetSyncWatcherService().Stop()
 }

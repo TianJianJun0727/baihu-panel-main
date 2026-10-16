@@ -49,6 +49,10 @@ type EnvService interface {
 }
 
 type ExecutorService struct {
+	webhookMu      sync.RWMutex
+	webhookRuntime executor.WebhookRuntime
+	webhookStopped bool
+
 	taskService     *TaskService
 	taskLogService  *TaskLogService
 	agentWSManager  AgentWSManager
@@ -158,6 +162,12 @@ func (h *ServerSchedulerHandler) OnTaskExecuting(req *executor.ExecutionRequest)
 	taskID := req.TaskID
 
 	task := h.es.taskService.GetTaskByID(taskID)
+	if req.Metadata.Webhook != nil && !eligibleWebhook(task) {
+		return nil, nil, webhookUnavailable()
+	}
+	if req.Type == executor.TaskTypeCron && task != nil && task.TriggerType == constant.TriggerTypeWebhook {
+		return nil, nil, webhookUnavailable()
+	}
 	// 系统任务（无 taskID）不记录数据库日志，直接返回空写入器
 	if task == nil {
 		return nil, nil, nil
@@ -173,6 +183,7 @@ func (h *ServerSchedulerHandler) OnTaskExecuting(req *executor.ExecutionRequest)
 	// 2. 检查并记录运行状态（并发控制）
 	goid, err := h.es.AddRunningGo(task.ID)
 	if err != nil {
+		h.es.deferWebhook(req)
 		// 并发限制，更新日志状态为失败
 		taskLog.Status = constant.TaskStatusFailed
 		comp, _ := utils.CompressToBase64("任务并发数限制，拒绝执行")
@@ -182,6 +193,11 @@ func (h *ServerSchedulerHandler) OnTaskExecuting(req *executor.ExecutionRequest)
 	}
 
 	req.Metadata.GoID = goid
+	if err := h.es.prepareWebhook(req); err != nil {
+		h.es.RemoveRunningGo(task.ID, goid)
+		req.Metadata.GoID = 0
+		return nil, nil, err
+	}
 
 	// 3. 创建 TinyLog 实时日志收集器
 	tl, err := NewTinyLog(taskLog.ID, req.Secrets)
@@ -234,6 +250,7 @@ func (h *ServerSchedulerHandler) OnTaskStarted(req *executor.ExecutionRequest) {
 }
 
 func (h *ServerSchedulerHandler) OnTaskCompleted(req *executor.ExecutionRequest, result *executor.ExecutionResult) {
+	h.es.completeWebhook(req, result)
 	if req.LogID == "" {
 		return
 	}
@@ -338,6 +355,7 @@ func (h *ServerSchedulerHandler) OnTaskCompleted(req *executor.ExecutionRequest,
 }
 
 func (h *ServerSchedulerHandler) OnTaskFailed(req *executor.ExecutionRequest, err error) {
+	h.es.failWebhook(req, err)
 	if req.LogID == "" {
 		return
 	}
@@ -430,6 +448,9 @@ func (h *ServerSchedulerHandler) OnTaskFailed(req *executor.ExecutionRequest, er
 
 // HandleTaskRetry 处理任务失败重试逻辑
 func (es *ExecutorService) HandleTaskRetry(task *models.Task, req *executor.ExecutionRequest, isSuccess bool, status string, exitCode int) {
+	if req.Type == executor.TaskTypeWebhook {
+		return
+	}
 	if task == nil {
 		return
 	}
@@ -492,6 +513,9 @@ func (es *ExecutorService) ExecuteDispatcher(ctx context.Context, req *executor.
 	req.WorkDir = es.ResolvePath(req.WorkDir)
 
 	task := es.taskService.GetTaskByID(taskID)
+	if req.Type == executor.TaskTypeWebhook {
+		return es.executeWebhookLocal(ctx, req, task, stdout, stderr)
+	}
 	// 系统任务（无 taskID）直接本地执行
 	if task == nil {
 		return executor.Execute(ctx, executor.Request{
@@ -563,6 +587,10 @@ func getIntSetting(s SettingsService, section, key string, defaultVal int) int {
 
 // Stop 停止 executor service
 func (es *ExecutorService) Stop() {
+	es.webhookMu.Lock()
+	defer es.webhookMu.Unlock()
+	es.webhookStopped = true
+
 	es.StopCron()
 	es.scheduler.Stop()
 }
@@ -669,6 +697,9 @@ func (es *ExecutorService) loadCronTasks() {
 
 // Reload 重新加载配置并重建调度器
 func (es *ExecutorService) Reload() {
+	es.webhookMu.Lock()
+	defer es.webhookMu.Unlock()
+
 	logger.Info("[Executor] 正在重载配置...")
 
 	// 1. 局部提取并停止旧的调度器，不在大锁中阻塞等待协程退出
@@ -678,6 +709,12 @@ func (es *ExecutorService) Reload() {
 
 	if oldScheduler != nil {
 		oldScheduler.Stop()
+		if es.webhookRuntime != nil {
+			if err := es.webhookRuntime.ResetQueued(); err != nil {
+				es.webhookStopped = true
+				logger.Errorf("[Webhook] reload recovery failed: %v", err)
+			}
+		}
 	}
 
 	es.mu.Lock()
@@ -805,6 +842,9 @@ func (es *ExecutorService) ExecuteTask(taskID string, extraEnvs []string) *execu
 		}
 	}
 
+	if task.TriggerType == constant.TriggerTypeWebhook {
+		return &executor.ExecutionResult{TaskID: taskID, Success: false, Error: "请通过 Webhook 地址触发或在接收记录中重放", Status: constant.TaskStatusFailed}
+	}
 	// 1. 检查并发
 	if err := es.CheckConcurrency(taskID); err != nil {
 		return &executor.ExecutionResult{
