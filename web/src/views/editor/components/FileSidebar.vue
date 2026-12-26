@@ -218,7 +218,7 @@ function handleFilesUpload(e: Event) {
 <template>
   <div class="w-full min-h-0 h-52 lg:h-auto overflow-hidden border rounded-xl bg-card flex flex-col">
     <div class="flex items-center justify-between px-3 py-2 border-b bg-muted/40">
-      <span class="text-sm font-medium">脚本文件</span>
+      <span class="text-base font-medium">脚本文件</span>
       <div class="flex gap-1">
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
@@ -274,7 +274,7 @@ function handleFilesUpload(e: Event) {
           <Input
             v-model="tempSearchQuery"
             placeholder="搜索脚本文件"
-            class="h-9 pl-9 pr-8 w-full text-sm bg-background/50 border-muted-foreground/15 rounded-md focus-visible:ring-1 focus-visible:ring-ring/30"
+            class="h-9 pl-9 pr-8 w-full text-base md:text-base bg-background/50 border-muted-foreground/15 rounded-md focus-visible:ring-1 focus-visible:ring-ring/30"
           />
           <button
             v-if="tempSearchQuery"
@@ -336,18 +336,18 @@ function handleFilesUpload(e: Event) {
     </div>
 
     <!-- 列表展示区域：搜索结果 vs 目录树 -->
-    <div class="flex-1 overflow-auto p-1 text-[13px]">
+    <div class="flex-1 overflow-auto p-1 text-sm">
       <!-- 搜索模式 -->
       <template v-if="searchQuery">
-        <div v-if="isSearching" class="py-8 text-center text-xs text-muted-foreground flex flex-col items-center gap-2">
+        <div v-if="isSearching" class="py-8 text-center text-muted-foreground flex flex-col items-center gap-2">
           <Loader2 class="h-4 w-4 animate-spin text-primary" />
           <span>正在全盘检索...</span>
         </div>
-        <div v-else-if="searchResults.length === 0" class="text-xs text-muted-foreground text-center py-8">
+        <div v-else-if="searchResults.length === 0" class="text-muted-foreground text-center py-8">
           未找到与 "{{ searchQuery }}" 匹配的文件
         </div>
         <div v-else class="space-y-0.5">
-          <div class="px-2 py-1 text-[10px] text-muted-foreground/80 flex items-center justify-between border-b mb-1">
+          <div class="px-2 py-1 text-sm text-muted-foreground flex items-center justify-between border-b mb-1">
             <span>找到 {{ searchResults.length }} 个结果</span>
             <span v-if="searchResults.length >= searchConfig.limit" class="text-amber-500 font-medium">已达上限 {{ searchConfig.limit }}</span>
           </div>
@@ -355,14 +355,14 @@ function handleFilesUpload(e: Event) {
             v-for="item in searchResults"
             :key="item.path"
             @click="emit('select', item)"
-            class="flex items-center gap-2 py-1 px-2 rounded cursor-pointer text-xs hover:bg-muted group transition-colors"
+            class="flex items-center gap-2 py-1 px-2 rounded cursor-pointer hover:bg-muted group transition-colors"
             :class="selectedPath === item.path && 'bg-accent text-accent-foreground font-medium'"
           >
-            <Folder v-if="item.isDir" class="size-4 text-yellow-500 shrink-0" />
-            <File v-else class="size-4 text-blue-500 shrink-0" />
+            <Folder v-if="item.isDir" class="size-[18px] text-yellow-500 shrink-0" />
+            <File v-else class="size-[18px] text-blue-500 shrink-0" />
             <div class="flex-1 min-w-0">
-              <div class="truncate text-sm text-foreground font-medium leading-tight">{{ item.name }}</div>
-              <div class="truncate text-[10px] text-muted-foreground/70 leading-tight mt-0.5">{{ item.path }}</div>
+              <div class="truncate text-base text-foreground font-medium leading-tight">{{ item.name }}</div>
+              <div class="truncate text-sm text-muted-foreground leading-tight mt-0.5">{{ item.path }}</div>
             </div>
           </div>
         </div>
@@ -370,7 +370,7 @@ function handleFilesUpload(e: Event) {
 
       <!-- 普通懒加载树视图 -->
       <template v-else>
-        <div v-if="fileTree.length === 0" class="text-xs text-muted-foreground text-center py-4">
+        <div v-if="fileTree.length === 0" class="text-muted-foreground text-center py-4">
           暂无文件
         </div>
         <FileTreeNode

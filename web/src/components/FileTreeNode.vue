@@ -78,7 +78,7 @@ function handleDrop(e: DragEvent) {
 <template>
   <div>
     <div :class="[
-      'flex items-center gap-1.5 min-h-9 px-1 rounded-md cursor-pointer text-sm hover:bg-muted w-full',
+      'flex items-center gap-1.5 min-h-10 px-1 rounded-md cursor-pointer text-base hover:bg-muted w-full',
       isSelected && 'bg-accent',
       isDragOver && 'bg-blue-500/20 ring-1 ring-blue-500'
     ]" :style="{ paddingLeft: depth * 12 + 4 + 'px' }" draggable="true" @click="handleSelect"
@@ -89,15 +89,15 @@ function handleDrop(e: DragEvent) {
         <ChevronRight v-else class="size-4 flex-shrink-0" :class="{ 'opacity-40': node.hasChildren === false }" />
       </template>
       <span v-else class="w-4 flex-shrink-0" />
-      <Folder v-if="node.isDir" class="size-4 text-yellow-500 flex-shrink-0" />
-      <File v-else class="size-4 text-blue-500 flex-shrink-0" />
+      <Folder v-if="node.isDir" class="size-[18px] text-yellow-500 flex-shrink-0" />
+      <File v-else class="size-[18px] text-blue-500 flex-shrink-0" />
       <TooltipProvider :delay-duration="400">
         <Tooltip>
           <TooltipTrigger as-child>
             <button class="truncate flex-1 text-left">{{ node.name }}</button>
           </TooltipTrigger>
           <TooltipContent side="top" :side-offset="5" class="max-w-[300px] break-all px-2 py-1">
-            <p class="text-xs">{{ node.name }}</p>
+            <p class="text-sm">{{ node.name }}</p>
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
@@ -117,11 +117,7 @@ function handleDrop(e: DragEvent) {
       </DropdownMenu>
     </div>
     <template v-if="node.isDir && isExpanded">
-      <div v-if="node.loading" :style="{ paddingLeft: (depth + 1) * 12 + 4 + 'px' }" class="py-0.5 text-[11px] text-muted-foreground flex items-center gap-1">
-        <Loader2 class="size-4 animate-spin" />
-        <span>加载中...</span>
-      </div>
-      <template v-else-if="node.children && node.children.length > 0">
+      <template v-if="node.children?.length && !node.loading">
         <FileTreeNode v-for="child in node.children" :key="child.path" :node="child" :expanded-dirs="expandedDirs"
           :selected-path="selectedPath" :depth="depth + 1" @select="$emit('select', $event)"
           @create="$emit('create', $event)" @move="(oldPath, newPath) => $emit('move', oldPath, newPath)"
@@ -129,8 +125,13 @@ function handleDrop(e: DragEvent) {
           @download-file="$emit('downloadFile', $event)" @download-zip="$emit('downloadZip', $event)"
           @duplicate="$emit('duplicate', $event)" />
       </template>
-      <div v-else-if="node.loaded" :style="{ paddingLeft: (depth + 1) * 12 + 4 + 'px' }" class="py-0.5 text-[11px] text-muted-foreground/60 italic">
-        (空)
+      <div v-else-if="node.loading || node.loaded || node.hasChildren === false"
+        :style="{ paddingLeft: depth * 12 + 4 + 'px' }"
+        class="flex items-center gap-1.5 min-h-9 text-sm text-muted-foreground">
+        <span class="w-4 shrink-0" />
+        <Loader2 v-if="node.loading" class="size-[18px] animate-spin" />
+        <span v-else class="w-[18px] shrink-0" />
+        {{ node.loading ? '加载中…' : '空目录' }}
       </div>
     </template>
   </div>
