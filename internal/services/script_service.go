@@ -23,9 +23,9 @@ func (ss *ScriptService) CreateScript(name, content string, userID string) *mode
 	return script
 }
 
-func (ss *ScriptService) GetScriptsByUserID(userID string) []models.Script {
+func (ss *ScriptService) GetScripts() []models.Script {
 	var scripts []models.Script
-	database.DB.Where("user_id = ?", userID).Find(&scripts)
+	database.DB.Find(&scripts)
 	return scripts
 }
 

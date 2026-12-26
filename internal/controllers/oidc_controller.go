@@ -19,6 +19,7 @@ import (
 )
 
 const (
+	ssoPendingCookie   = "BHSSOPending"
 	oidcStateCookie    = "BHOIDCState"
 	oidcVerifierCookie = "BHOIDCVerifier"
 	oidcStateTTL       = 10 * time.Minute
@@ -91,7 +92,7 @@ func (ac *AuthController) startSSOLogin(c *gin.Context, cfg *oidc.Config) {
 func (ac *AuthController) handleSSOCallback(c *gin.Context, defaultCfg *oidc.Config) {
 	stateCookie, err := c.Cookie(oidcStateCookie)
 	if err != nil || stateCookie == "" {
-		c.Redirect(http.StatusFound, "/login?error="+url.QueryEscape("单点登录会话已失效，请重新登录"))
+		c.Redirect(http.StatusFound, oidc.PanelPath("/login?error=")+url.QueryEscape("单点登录会话已失效，请重新登录"))
 		return
 	}
 	verifier, _ := c.Cookie(oidcVerifierCookie)
@@ -111,16 +112,16 @@ func (ac *AuthController) handleSSOCallback(c *gin.Context, defaultCfg *oidc.Con
 	}
 
 	if got := c.Query("state"); got == "" || got != baseState {
-		c.Redirect(http.StatusFound, "/login?error="+url.QueryEscape("单点登录 state 校验失败"))
+		c.Redirect(http.StatusFound, oidc.PanelPath("/login?error=")+url.QueryEscape("单点登录 state 校验失败"))
 		return
 	}
 	if e := c.Query("error"); e != "" {
-		c.Redirect(http.StatusFound, "/login?error="+url.QueryEscape("第三方授权失败: "+e))
+		c.Redirect(http.StatusFound, oidc.PanelPath("/login?error=")+url.QueryEscape("第三方授权失败: "+e))
 		return
 	}
 	code := c.Query("code")
 	if code == "" {
-		c.Redirect(http.StatusFound, "/login?error="+url.QueryEscape("缺少授权码"))
+		c.Redirect(http.StatusFound, oidc.PanelPath("/login?error=")+url.QueryEscape("缺少授权码"))
 		return
 	}
 
@@ -135,7 +136,7 @@ func (ac *AuthController) handleSSOCallback(c *gin.Context, defaultCfg *oidc.Con
 		cfg = ac.getSSOConfig(c)
 	}
 	if cfg == nil {
-		c.Redirect(http.StatusFound, "/login?error="+url.QueryEscape("单点登录通道未启用或配置不完整"))
+		c.Redirect(http.StatusFound, oidc.PanelPath("/login?error=")+url.QueryEscape("单点登录通道未启用或配置不完整"))
 		return
 	}
 
@@ -149,17 +150,32 @@ func (ac *AuthController) handleSSOCallback(c *gin.Context, defaultCfg *oidc.Con
 	user, _, err := oidc.ExchangeAndResolve(c.Request.Context(), cfg, code, verifier, ac.userService)
 	if err != nil {
 		ac.logSSOFailure(c, "", err.Error())
-		c.Redirect(http.StatusFound, "/login?error="+url.QueryEscape(err.Error()))
+		c.Redirect(http.StatusFound, oidc.PanelPath("/login?error=")+url.QueryEscape(err.Error()))
 		return
 	}
 
+	if user == nil || user.Disabled {
+		c.Redirect(http.StatusFound, oidc.PanelPath("/login?error=")+url.QueryEscape("账号不可用"))
+		return
+	}
+	if user.OtpEnabled {
+		pending, err := utils.GenerateOtpPendingToken(user.ID, user.TokenVersion, constant.Secret)
+		if err != nil {
+			utils.ServerError(c, "无法生成临时凭证")
+			return
+		}
+		c.SetSameSite(http.SameSiteLaxMode)
+		c.SetCookie(ssoPendingCookie, pending, 300, "", "", c.Request.TLS != nil, true)
+		c.Redirect(http.StatusFound, oidc.PanelPath("/login?otp=1"))
+		return
+	}
 	expireDays := 7
 	if d := utils.ParsePositiveInt(ac.settingsService.Get(constant.SectionSite, constant.KeyCookieDays)); d > 0 {
 		expireDays = d
 	}
 	tokenStr, err := utils.GenerateToken(user.ID, user.Username, user.TokenVersion, expireDays, constant.Secret)
 	if err != nil {
-		c.Redirect(http.StatusFound, "/login?error="+url.QueryEscape("生成用户凭证失败"))
+		c.Redirect(http.StatusFound, oidc.PanelPath("/login?error=")+url.QueryEscape("生成用户凭证失败"))
 		return
 	}
 	middleware.SetAuthCookie(c, tokenStr, expireDays)
@@ -178,30 +194,36 @@ func (ac *AuthController) handleSSOCallback(c *gin.Context, defaultCfg *oidc.Con
 	if !strings.HasPrefix(postLogin, "/") || strings.HasPrefix(postLogin, "//") {
 		postLogin = "/"
 	}
-	c.Redirect(302, postLogin)
+	c.Redirect(302, oidc.PanelPath(postLogin))
 }
 
 // handleSSOBindCallback 处理主动授权绑定的回调流程
 func (ac *AuthController) handleSSOBindCallback(c *gin.Context, cfg *oidc.Config, code, verifier, bindUserID string) {
 	user, err := ac.userService.GetUserByID(bindUserID)
-	if err != nil || user == nil {
-		c.Redirect(302, "/settings?tab=security&sso_bind_error="+url.QueryEscape("用户会话不存在"))
+	cookie, _ := c.Cookie(constant.CookieName)
+	sessionID, sessionName, version, sessionErr := utils.ParseToken(cookie, constant.Secret)
+	if err != nil || user == nil || user.Disabled || sessionErr != nil || sessionID != user.ID || sessionName != user.Username || version != user.TokenVersion {
+		c.Redirect(302, oidc.PanelPath("/settings?tab=security&sso_bind_error=")+url.QueryEscape("用户会话不存在"))
 		return
 	}
 
 	claims, err := oidc.ExchangeAndGetClaims(c.Request.Context(), cfg, code, verifier)
 	if err != nil {
-		c.Redirect(302, "/settings?tab=security&sso_bind_error="+url.QueryEscape("授权换取失败: "+err.Error()))
+		c.Redirect(302, oidc.PanelPath("/settings?tab=security&sso_bind_error=")+url.QueryEscape("授权换取失败: "+err.Error()))
 		return
 	}
 
 	// 检查是否已被其他用户绑定
 	var existing models.UserSSOBinding
-	res := database.DB.Where("(channel_type = ? AND subject = ?) OR subject = ?", cfg.Type, claims.Sub, claims.Sub).
+	res := database.DB.Where("channel_type = ? AND subject = ?", cfg.Type, claims.Sub).
 		Limit(1).Find(&existing)
-	if res.Error == nil && res.RowsAffected > 0 {
+	if res.Error != nil || claims.Sub == "" {
+		c.Redirect(302, oidc.PanelPath("/settings?tab=security&sso_bind_error=")+url.QueryEscape("无法确认第三方身份"))
+		return
+	}
+	if res.RowsAffected > 0 {
 		if existing.UserID != user.ID {
-			c.Redirect(302, "/settings?tab=security&sso_bind_error="+url.QueryEscape("该第三方身份已被账号 ["+existing.Username+"] 绑定"))
+			c.Redirect(302, oidc.PanelPath("/settings?tab=security&sso_bind_error=")+url.QueryEscape("该第三方身份已被账号 ["+existing.Username+"] 绑定"))
 			return
 		}
 		// 若已绑定至当前用户，刷新信息
@@ -210,7 +232,7 @@ func (ac *AuthController) handleSSOBindCallback(c *gin.Context, cfg *oidc.Config
 			"email":         claims.Email,
 			"updated_at":    models.Now(),
 		})
-		c.Redirect(302, "/settings?tab=security&sso_bind_success=1")
+		c.Redirect(302, oidc.PanelPath("/settings?tab=security&sso_bind_success=1"))
 		return
 	}
 
@@ -228,12 +250,12 @@ func (ac *AuthController) handleSSOBindCallback(c *gin.Context, cfg *oidc.Config
 		UpdatedAt:    models.Now(),
 	}
 	if err := database.DB.Create(&newBinding).Error; err != nil {
-		c.Redirect(302, "/settings?tab=security&sso_bind_error="+url.QueryEscape("保存绑定记录失败: "+err.Error()))
+		c.Redirect(302, oidc.PanelPath("/settings?tab=security&sso_bind_error=")+url.QueryEscape("保存绑定记录失败: "+err.Error()))
 		return
 	}
 
 	if user.OidcSubject == "" {
-		database.DB.Model(user).Update("oidc_subject", claims.Sub)
+		database.DB.Model(user).Update("oidc_subject", cfg.Type+":"+claims.Sub)
 	}
 
 	eventbus.DefaultBus.Publish(eventbus.Event{
@@ -247,7 +269,7 @@ func (ac *AuthController) handleSSOBindCallback(c *gin.Context, cfg *oidc.Config
 		},
 	})
 
-	c.Redirect(302, "/settings?tab=security&sso_bind_success=1")
+	c.Redirect(302, oidc.PanelPath("/settings?tab=security&sso_bind_success=1"))
 }
 
 // StartSSOBind 当前已登录用户发起单点登录授权绑定流程
@@ -282,10 +304,11 @@ func (ac *AuthController) StartSSOBind(c *gin.Context) {
 	c.Redirect(302, authURL)
 }
 
-// GetSSOBindings 获取全量 SSO 账号绑定列表
+// GetSSOBindings 获取当前用户的 SSO 账号绑定列表
 func (ac *AuthController) GetSSOBindings(c *gin.Context) {
 	var bindings []models.UserSSOBinding
-	if err := database.DB.Order("created_at desc").Find(&bindings).Error; err != nil {
+	q := database.DB.Where("user_id = ?", c.GetString("userID"))
+	if err := q.Order("created_at desc").Find(&bindings).Error; err != nil {
 		utils.ServerError(c, "获取绑定列表失败")
 		return
 	}
@@ -309,7 +332,7 @@ func (ac *AuthController) DeleteSSOBinding(c *gin.Context) {
 
 	currentUserID := c.GetString("userID")
 	currentUser, _ := ac.userService.GetUserByID(currentUserID)
-	if currentUser != nil && currentUser.Role != "admin" && binding.UserID != currentUserID {
+	if currentUser == nil || binding.UserID != currentUserID {
 		utils.Forbidden(c, "无权解绑他人账号")
 		return
 	}
@@ -335,9 +358,9 @@ func (ac *AuthController) DeleteSSOBinding(c *gin.Context) {
 	nextRes := database.DB.Where("user_id = ?", binding.UserID).Order("created_at desc").Limit(1).Find(&remaining)
 	newSub := ""
 	if nextRes.Error == nil && nextRes.RowsAffected > 0 {
-		newSub = remaining.Subject
+		newSub = remaining.ChannelType + ":" + remaining.Subject
 	}
-	database.DB.Model(&models.User{}).Where("id = ? AND oidc_subject = ?", binding.UserID, binding.Subject).
+	database.DB.Model(&models.User{}).Where("id = ?", binding.UserID).
 		Update("oidc_subject", newSub)
 
 	utils.SuccessMsg(c, "解绑成功")

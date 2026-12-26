@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"github.com/engigu/baihu-panel/internal/constant"
 	"github.com/engigu/baihu-panel/internal/database"
 	"github.com/engigu/baihu-panel/internal/models"
 	"github.com/engigu/baihu-panel/internal/services"
@@ -47,6 +48,11 @@ func (lc *LogController) GetLogs(c *gin.Context) {
 	date := c.DefaultQuery("date", "")
 
 	result, total := lc.taskLogService.GetLogsWithPagination(p.Page, p.PageSize, taskID, taskName, status, date)
+	if c.GetString("role") == constant.ViewerRole {
+		for i := range result {
+			result[i].Command = ""
+		}
+	}
 	utils.PaginatedResponse(c, result, total, p)
 }
 
@@ -74,6 +80,9 @@ func (lc *LogController) GetLogDetail(c *gin.Context) {
 		return
 	}
 
+	if c.GetString("role") == constant.ViewerRole {
+		logVO.Command = ""
+	}
 	utils.Success(c, logVO)
 }
 

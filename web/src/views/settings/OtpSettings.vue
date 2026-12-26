@@ -27,11 +27,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 
-import { withDemoGuard } from '@/utils/demo'
 
 const otpEnabled = ref(false)
 const loading = ref(false)
-const demoMode = ref(false)
 
 // 绑定相关状态
 const showBindSection = ref(false)
@@ -54,11 +52,7 @@ const supportedApps = [
 async function loadData() {
   loading.value = true
   try {
-    const [publicSite, statusRes] = await Promise.all([
-      api.settings.getPublicSite(),
-      api.auth.getOtpStatus()
-    ])
-    demoMode.value = publicSite.demo_mode || false
+    const statusRes = await api.auth.getOtpStatus()
     otpEnabled.value = statusRes.otp_enabled
   } catch (e: any) {
     toast.error('加载两步验证状态失败')
@@ -68,7 +62,7 @@ async function loadData() {
 }
 
 // 开始启用绑定流程，生成密钥和二维码
-const startBind = withDemoGuard(async () => {
+const startBind = async () => {
   loading.value = true
   try {
     const res = await api.auth.generateOtp()
@@ -81,7 +75,7 @@ const startBind = withDemoGuard(async () => {
   } finally {
     loading.value = false
   }
-}, '演示模式下无法操作两步验证')
+}
 
 // 取消绑定流程
 function cancelBind() {
@@ -111,10 +105,10 @@ async function handleBind() {
 }
 
 // 点击解绑按钮
-const triggerDisable = withDemoGuard(() => {
+const triggerDisable = () => {
   disableCode.value = ''
   showDisableDialog.value = true
-}, '演示模式下无法操作两步验证')
+}
 
 // 确认解绑
 async function handleDisable() {
@@ -146,29 +140,18 @@ onMounted(loadData)
           <div class="flex items-center gap-2">
             <CardTitle class="text-base flex items-center gap-2">
               <ShieldCheck class="w-4 h-4 text-emerald-500" />
-              <span>两步验证 (2FA) 安全盾</span>
+              <span>两步验证</span>
             </CardTitle>
-            <Badge
-              v-if="demoMode"
-              variant="destructive"
-              class="text-[10px] px-1.5 py-0 font-normal"
-            >
-              演示模式禁用
-            </Badge>
           </div>
           <CardDescription class="text-xs leading-relaxed pt-0.5">
-            基于 TOTP 动态口令机制，为管理权限提供强力双因子防护。
+            使用身份验证器生成动态口令，保护当前账号。
           </CardDescription>
         </div>
       </div>
     </CardHeader>
 
     <CardContent class="flex-1 flex flex-col justify-between px-5 pb-0 pt-0 space-y-4">
-      <!-- 演示模式警示条 -->
-      <div v-if="demoMode" class="flex items-center gap-2 p-3 rounded-xl bg-destructive/10 text-destructive text-xs">
-        <ShieldAlert class="h-4 w-4 shrink-0" />
-        <span>演示模式下已锁定两步验证绑定与配置操作。</span>
-      </div>
+
 
       <!-- 状态 1：未开启状态（展示防护评估与推荐） -->
       <template v-if="!otpEnabled && !showBindSection">
@@ -236,7 +219,7 @@ onMounted(loadData)
           </span>
           <Button
             @click="startBind"
-            :disabled="loading || demoMode"
+            :disabled="loading"
             class="h-8.5 px-4 text-xs font-medium shadow-sm gap-1.5"
           >
             <Shield class="w-3.5 h-3.5" />
@@ -368,7 +351,7 @@ onMounted(loadData)
             variant="destructive"
             size="sm"
             @click="triggerDisable"
-            :disabled="loading || demoMode"
+            :disabled="loading"
             class="h-8.5 px-3.5 text-xs font-medium shadow-sm gap-1.5"
           >
             <ShieldAlert class="w-3.5 h-3.5" />

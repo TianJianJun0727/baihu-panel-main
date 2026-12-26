@@ -6,7 +6,7 @@ import (
 )
 
 func initPublicAPIRoutes(api *gin.RouterGroup, c *Controllers) {
-	api.POST("/webhook/tasks/:id/trigger", middleware.DemoGuard("演示模式下禁止触发任务"), c.Task.TriggerWebhook)
+	api.POST("/webhook/tasks/:id/trigger", c.Task.TriggerWebhook)
 	// Health check (无需认证)
 	api.GET("/ping", func(ctx *gin.Context) {
 		ctx.JSON(200, gin.H{"message": "pong"})
@@ -29,17 +29,17 @@ func initPublicAPIRoutes(api *gin.RouterGroup, c *Controllers) {
 	// OIDC 单点登录（浏览器重定向流程，不参与 API 认证）
 	authOidc := api.Group("/auth/oidc")
 	{
-		authOidc.GET("/login", middleware.DemoGuard("演示模式下禁止使用单点登录"), c.Auth.OidcLogin)
-		authOidc.GET("/callback", middleware.DemoGuard("演示模式下禁止使用单点登录"), c.Auth.OidcCallback)
-		authOidc.POST("/test", middleware.DemoGuard("演示模式下禁止测试"), c.Auth.OidcTest)
+		authOidc.GET("/login", c.Auth.OidcLogin)
+		authOidc.GET("/callback", c.Auth.OidcCallback)
+		authOidc.POST("/test", middleware.AuthRequired(), middleware.AdminRequired(), c.Auth.OidcTest)
 	}
 
 	// 通用 OAuth 2.0 单点登录（浏览器重定向流程，支持多身份源并行）
 	authOAuth2 := api.Group("/auth/oauth2")
 	{
-		authOAuth2.GET("/login", middleware.DemoGuard("演示模式下禁止使用单点登录"), c.Auth.OAuth2Login)
-		authOAuth2.GET("/callback", middleware.DemoGuard("演示模式下禁止使用单点登录"), c.Auth.OAuth2Callback)
-		authOAuth2.POST("/test", middleware.DemoGuard("演示模式下禁止测试"), c.Auth.OAuth2Test)
+		authOAuth2.GET("/login", c.Auth.OAuth2Login)
+		authOAuth2.GET("/callback", c.Auth.OAuth2Callback)
+		authOAuth2.POST("/test", middleware.AuthRequired(), middleware.AdminRequired(), c.Auth.OAuth2Test)
 	}
 
 	// 公开的站点元数据与 SSO 状态（无需认证，Public 控制器统一托管）
@@ -57,7 +57,7 @@ func initPublicAPIRoutes(api *gin.RouterGroup, c *Controllers) {
 
 func initAuthorizedAPIRoutes(api *gin.RouterGroup, c *Controllers) {
 	authorized := api.Group("")
-	authorized.Use(middleware.AuthRequired())
+	authorized.Use(middleware.AuthRequired(), middleware.AuditOperations(api.BasePath()))
 	{
 		// 获取当前用户 (普通用户即可访问)
 		authorized.GET("/auth/me", c.Auth.GetCurrentUser)
@@ -67,40 +67,45 @@ func initAuthorizedAPIRoutes(api *gin.RouterGroup, c *Controllers) {
 		otp := authorized.Group("/auth/otp")
 		{
 			otp.GET("/status", c.Auth.GetOTPStatus)
-			otp.POST("/generate", middleware.DemoGuard("演示模式下无法操作两步验证"), c.Auth.GenerateOTP)
-			otp.POST("/enable", middleware.DemoGuard("演示模式下无法操作两步验证"), c.Auth.EnableOTP)
-			otp.POST("/disable", middleware.DemoGuard("演示模式下无法操作两步验证"), c.Auth.DisableOTP)
+			otp.POST("/generate", c.Auth.GenerateOTP)
+			otp.POST("/enable", c.Auth.EnableOTP)
+			otp.POST("/disable", c.Auth.DisableOTP)
 		}
 
 		// SSO 身份绑定管理 (查看列表、解绑、发起授权绑定)
 		sso := authorized.Group("/auth/sso")
 		{
 			sso.GET("/bindings", c.Auth.GetSSOBindings)
-			sso.DELETE("/bindings/:id", middleware.DemoGuard("演示模式下禁止解除绑定"), c.Auth.DeleteSSOBinding)
-			sso.GET("/bind", middleware.DemoGuard("演示模式下禁止发起授权绑定"), c.Auth.StartSSOBind)
+			sso.DELETE("/bindings/:id", c.Auth.DeleteSSOBinding)
+			sso.GET("/bind", c.Auth.StartSSOBind)
 		}
 
-		// 以下管理接口需要管理员权限
+		// 账户管理只允许管理员访问，共享资源逐项授权
+		accounts := authorized.Group("/accounts", middleware.AdminRequired())
+		accounts.GET("", c.Auth.ListAccounts)
+		accounts.GET("/operations", c.Auth.ListOperations)
+		accounts.POST("", c.Auth.CreateAccount)
+		accounts.PUT("/:id", c.Auth.UpdateAccount)
+		shared := authorized.Group("", middleware.SharedAccess(api.BasePath()))
+		registerTaskRoutes(shared, c)
+		registerEnvRoutes(shared, c)
+		registerScriptRoutes(shared, c)
+		registerFileRoutes(shared, c)
+		registerLogRoutes(shared, c)
+		registerSettingsRoutes(shared, c)
+		registerMiseRoutes(shared, c)
+		registerTagRoutes(shared, c)
 		adminOnly := authorized.Group("")
 		adminOnly.Use(middleware.AdminRequired())
 		{
 			registerDashboardRoutes(adminOnly, c)
-			registerTaskRoutes(adminOnly, c)
-			registerEnvRoutes(adminOnly, c)
-			registerScriptRoutes(adminOnly, c)
-			registerFileRoutes(adminOnly, c)
-			registerLogRoutes(adminOnly, c)
 			registerTerminalRoutes(adminOnly, c)
-			registerSettingsRoutes(adminOnly, c)
 			registerDependencyRoutes(adminOnly, c)
-			registerMiseRoutes(adminOnly, c)
 			registerNotificationRoutes(adminOnly, c)
 			registerAppLogRoutes(adminOnly, c)
 			registerSystemWSRoutes(adminOnly, c)
-			registerWebUIRoutes(adminOnly, c)
 			registerMonitorRoutes(adminOnly, c)
 			registerSystemRoutes(adminOnly, c)
-			registerTagRoutes(adminOnly, c)
 		}
 	}
 
@@ -114,7 +119,6 @@ func initAuthorizedAPIRoutes(api *gin.RouterGroup, c *Controllers) {
 
 func registerDashboardRoutes(g *gin.RouterGroup, c *Controllers) {
 	g.GET("/stats", c.Dashboard.GetStats)
-	g.GET("/sentence", c.Dashboard.GetSentence)
 	g.GET("/sendstats", c.Dashboard.GetSendStats)
 	g.GET("/taskstats", c.Dashboard.GetTaskStats)
 }
@@ -123,7 +127,7 @@ func registerTaskRoutes(g *gin.RouterGroup, c *Controllers) {
 	tasks := g.Group("/tasks")
 	{
 		tasks.POST("", c.Task.CreateTask)
-		tasks.POST("/:id/webhook-secret", middleware.DemoGuard("演示模式下禁止生成密钥"), c.Task.RotateWebhookSecret)
+		tasks.POST("/:id/webhook-secret", c.Task.RotateWebhookSecret)
 		tasks.GET("", c.Task.GetTasks)
 		tasks.GET("/:id", c.Task.GetTask)
 		tasks.POST("/bulk_save", c.Task.BulkSaveTask)
@@ -205,7 +209,7 @@ func registerLogRoutes(g *gin.RouterGroup, c *Controllers) {
 }
 
 func registerTerminalRoutes(g *gin.RouterGroup, c *Controllers) {
-	g.GET("/terminal/ws", middleware.DemoGuard("终端功能已禁用"), c.Terminal.HandleWebSocket)
+	g.GET("/terminal/ws", c.Terminal.HandleWebSocket)
 	// g.POST("/terminal/exec", c.Terminal.ExecuteShellCommand) // 暂未使用，已注释
 	g.GET("/terminal/cmds", c.Terminal.GetCommands)
 }
@@ -213,26 +217,25 @@ func registerTerminalRoutes(g *gin.RouterGroup, c *Controllers) {
 func registerSettingsRoutes(g *gin.RouterGroup, c *Controllers) {
 	settings := g.Group("/settings")
 	{
-		settings.POST("/password", middleware.DemoGuard("演示模式下不能修改账号或密码"), c.Settings.ChangePassword)
+		settings.POST("/password", c.Settings.ChangePassword)
 		settings.GET("/site", c.Settings.GetSiteSettings)
 		settings.PUT("/site", c.Settings.UpdateSiteSettings)
-		settings.POST("/site/openapi-token/generate", middleware.DemoGuard("演示模式下禁止生成 OpenAPI Token"), c.Settings.GenerateOpenapiToken)
-		settings.POST("/site/trim-cache", middleware.DemoGuard("演示模式下禁止清理缓存"), c.Settings.TrimCache)
+		settings.POST("/site/openapi-token/generate", c.Settings.GenerateOpenapiToken)
+		settings.POST("/site/trim-cache", c.Settings.TrimCache)
 		settings.GET("/paths", c.Settings.GetPaths)
 		settings.GET("/scheduler", c.Settings.GetSchedulerSettings)
-		settings.PUT("/scheduler", middleware.DemoGuard("演示模式下禁止修改调度参数"), c.Settings.UpdateSchedulerSettings)
+		settings.PUT("/scheduler", c.Settings.UpdateSchedulerSettings)
 		settings.GET("/about", c.Settings.GetAbout)
-		settings.GET("/changelog", c.Settings.GetChangelog)
 		settings.GET("/loginlogs", c.Settings.GetLoginLogs)
-		settings.POST("/backup", middleware.DemoGuard("演示模式下禁止创建备份"), c.Settings.CreateBackup)
+		settings.POST("/backup", c.Settings.CreateBackup)
 		settings.GET("/backup/status", c.Settings.GetBackupStatus)
-		settings.GET("/backup/download", middleware.DemoGuard("演示模式下禁止下载备份"), c.Settings.DownloadBackup)
-		settings.POST("/restore", middleware.DemoGuard("演示模式下禁止恢复备份数据"), c.Settings.RestoreBackup)
+		settings.GET("/backup/download", c.Settings.DownloadBackup)
+		settings.POST("/restore", c.Settings.RestoreBackup)
 		// 通用设置接口
 		settings.GET("/:section", c.Settings.GetSectionSettings)
-		settings.PUT("/:section", middleware.DemoGuard("演示模式下禁止修改配置"), c.Settings.UpdateSectionSettings)
+		settings.PUT("/:section", c.Settings.UpdateSectionSettings)
 		settings.GET("/:section/:key", c.Settings.GetSetting)
-		settings.POST("/:section/:key/generate", middleware.DemoGuard("演示模式下禁止生成 Token"), c.Settings.GenerateSettingToken)
+		settings.POST("/:section/:key/generate", c.Settings.GenerateSettingToken)
 	}
 }
 
@@ -276,16 +279,16 @@ func registerNotificationRoutes(g *gin.RouterGroup, c *Controllers) {
 	{
 		notify.GET("/types", c.Notification.GetChannelTypes)
 		notify.GET("/channels", c.Notification.GetChannels)
-		notify.POST("/channels", middleware.DemoGuard("演示模式下禁止修改通知渠道"), c.Notification.SaveChannel)
-		notify.DELETE("/channels/:id", middleware.DemoGuard("演示模式下禁止删除通知渠道"), c.Notification.DeleteChannel)
-		notify.POST("/channels/test", middleware.DemoGuard("演示模式下禁止测试通知渠道"), c.Notification.TestChannel)
+		notify.POST("/channels", c.Notification.SaveChannel)
+		notify.DELETE("/channels/:id", c.Notification.DeleteChannel)
+		notify.POST("/channels/test", c.Notification.TestChannel)
 		notify.GET("/bindings", c.Notification.GetBindings)
-		notify.POST("/bindings", middleware.DemoGuard("演示模式下禁止修改通知绑定"), c.Notification.SaveBinding)
-		notify.POST("/bindings/batch", middleware.DemoGuard("演示模式下禁止修改通知绑定"), c.Notification.BatchSaveBindings)
-		notify.DELETE("/bindings/:id", middleware.DemoGuard("演示模式下禁止删除通知绑定"), c.Notification.DeleteBinding)
+		notify.POST("/bindings", c.Notification.SaveBinding)
+		notify.POST("/bindings/batch", c.Notification.BatchSaveBindings)
+		notify.DELETE("/bindings/:id", c.Notification.DeleteBinding)
 		notify.GET("/filters", c.Notification.GetFilters)
-		notify.POST("/filters", middleware.DemoGuard("演示模式下禁止修改通知过滤规则"), c.Notification.SaveFilter)
-		notify.DELETE("/filters/:id", middleware.DemoGuard("演示模式下禁止删除通知过滤规则"), c.Notification.DeleteFilter)
+		notify.POST("/filters", c.Notification.SaveFilter)
+		notify.DELETE("/filters/:id", c.Notification.DeleteFilter)
 	}
 }
 
@@ -307,16 +310,6 @@ func registerMonitorRoutes(g *gin.RouterGroup, c *Controllers) {
 	{
 		monitor.GET("", c.Monitor.GetSystemMonitor)
 		monitor.GET("/sse", c.Monitor.MonitorSSE)
-	}
-}
-
-func registerWebUIRoutes(g *gin.RouterGroup, c *Controllers) {
-	webuiGroup := g.Group("/webui")
-	{
-		webuiGroup.GET("", c.WebUI.GetWebUIs)
-		webuiGroup.POST("/upload", c.WebUI.UploadWebUI)
-		webuiGroup.PUT("/active", c.WebUI.SetActiveWebUI)
-		webuiGroup.DELETE("/:name", c.WebUI.DeleteWebUI)
 	}
 }
 

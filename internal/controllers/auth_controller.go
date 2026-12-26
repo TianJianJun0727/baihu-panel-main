@@ -93,7 +93,7 @@ func (ac *AuthController) Login(c *gin.Context) {
 	}
 
 	user := ac.userService.GetUserByUsername(req.Username)
-	if user == nil || !ac.userService.ValidatePassword(user, req.Password) {
+	if user == nil || user.Disabled || !ac.userService.ValidatePassword(user, req.Password) {
 		// 记录失败尝试
 		val, _ := loginAttempts.LoadOrStore(ip, &loginAttempt{Count: 0, LastAttempt: time.Now()})
 		attempt := val.(*loginAttempt)
@@ -122,7 +122,7 @@ func (ac *AuthController) Login(c *gin.Context) {
 	if user.OtpEnabled {
 		if user.OtpSecret != "" {
 			// 生成临时待验证 OTP 的 token，有效期 5 分钟
-			pendingToken, err := utils.GenerateOtpPendingToken(user.ID, constant.Secret)
+			pendingToken, err := utils.GenerateOtpPendingToken(user.ID, user.TokenVersion, constant.Secret)
 			if err != nil {
 				utils.ServerError(c, "生成临时凭证失败")
 				return
@@ -199,8 +199,9 @@ func (ac *AuthController) GetCurrentUser(c *gin.Context) {
 		return
 	}
 	utils.Success(c, gin.H{
+		"id":       user.ID,
 		"username": user.Username,
-		"role":     user.Role,
+		"role":     c.GetString("role"),
 	})
 }
 
@@ -226,7 +227,7 @@ func (ac *AuthController) Register(c *gin.Context) {
 
 func (ac *AuthController) VerifyOTP(c *gin.Context) {
 	var req struct {
-		OtpPendingToken string `json:"otp_pending_token" binding:"required"`
+		OtpPendingToken string `json:"otp_pending_token"`
 		Code            string `json:"code" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -234,14 +235,17 @@ func (ac *AuthController) VerifyOTP(c *gin.Context) {
 		return
 	}
 
-	userID, err := utils.ParseOtpPendingToken(req.OtpPendingToken, constant.Secret)
+	if req.OtpPendingToken == "" {
+		req.OtpPendingToken, _ = c.Cookie(ssoPendingCookie)
+	}
+	pending, err := utils.ParseOtpPendingToken(req.OtpPendingToken, constant.Secret)
 	if err != nil {
 		utils.Unauthorized(c, "临时凭证无效或已过期")
 		return
 	}
 
-	user, err := ac.userService.GetUserByID(userID)
-	if err != nil || user == nil {
+	user, err := ac.userService.GetUserByID(pending.UserID)
+	if err != nil || user == nil || user.Disabled || user.TokenVersion != pending.SessionVersion {
 		utils.Unauthorized(c, "用户不存在")
 		return
 	}
@@ -271,6 +275,7 @@ func (ac *AuthController) VerifyOTP(c *gin.Context) {
 		return
 	}
 
+	middleware.ClearCookie(c, ssoPendingCookie)
 	middleware.SetAuthCookie(c, token, expireDays)
 
 	// 记录登录成功日志

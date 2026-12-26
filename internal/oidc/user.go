@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/engigu/baihu-panel/internal/constant"
 	"github.com/engigu/baihu-panel/internal/database"
 	"github.com/engigu/baihu-panel/internal/models"
 	"github.com/engigu/baihu-panel/internal/services"
@@ -28,7 +29,7 @@ type Claims struct {
 	Groups            []string `json:"groups"`
 }
 
-// ResolveUser 按 绑定映射表 → subject 精确匹配 → 邮箱绑定 查找本地系统账号（不自动创建新账号）
+// ResolveUser 只允许已绑定的身份登录
 func ResolveUser(cfg *Config, claims *Claims, userSvc *services.UserService) (*models.User, bool, error) {
 	if claims == nil || claims.Sub == "" {
 		return nil, false, fmt.Errorf("身份标识 (sub) 不能为空")
@@ -38,62 +39,36 @@ func ResolveUser(cfg *Config, claims *Claims, userSvc *services.UserService) (*m
 
 	var user models.User
 
-	// 1. 优先从专属绑定映射表中匹配 (支持按 channel_type:sub 或纯 sub 匹配)
+	// 第三方身份按登录通道及 subject 匹配。邮箱相同不足以授权。
 	var binding models.UserSSOBinding
-	bindRes := database.DB.Where("(channel_type = ? AND subject = ?) OR subject = ? OR subject = ?", cfg.Type, claims.Sub, claims.Sub, qualifiedSub).
-		Order("created_at desc").Limit(1).Find(&binding)
-	if bindRes.Error == nil && bindRes.RowsAffected > 0 {
-		if err := database.DB.Where("id = ?", binding.UserID).First(&user).Error; err == nil {
-			return &user, false, nil
-		}
+	match := database.DB.Where("channel_type = ? AND subject = ?", cfg.Type, claims.Sub).Limit(1).Find(&binding)
+	if match.Error != nil {
+		return nil, false, match.Error
 	}
-
-	// 2. 兼容历史主表的 oidc_subject（兼容纯 sub 或带命名空间前缀的记录）
-	res := database.DB.Where("oidc_subject = ? OR oidc_subject = ?", claims.Sub, qualifiedSub).Limit(1).Find(&user)
-	if res.Error == nil && res.RowsAffected > 0 {
-		// 自动补齐绑定映射记录
-		var count int64
-		database.DB.Model(&models.UserSSOBinding{}).Where("user_id = ? AND subject = ?", user.ID, claims.Sub).Count(&count)
-		if count == 0 {
-			database.DB.Create(&models.UserSSOBinding{
-				ID:           utils.GenerateID(),
-				UserID:       user.ID,
-				Username:     user.Username,
-				ChannelType:  cfg.Type,
-				Subject:      claims.Sub,
-				IdentityName: claims.PreferredUsername,
-				Email:        claims.Email,
-				BindType:     "oauth",
-				CreatedAt:    models.Now(),
-				UpdatedAt:    models.Now(),
-			})
+	if match.RowsAffected > 0 {
+		if err := database.DB.Where("id = ? AND disabled = ?", binding.UserID, false).First(&user).Error; err != nil {
+			return nil, false, ErrUserNotLinked
 		}
 		return &user, false, nil
 	}
-
-	// 3. 兼容已存在账号：邮箱相同且尚未绑定过任何第三方 subject，则自动关联
-	if claims.Email != "" {
-		res := database.DB.Where("email = ? AND (oidc_subject = '' OR oidc_subject IS NULL)", claims.Email).Limit(1).Find(&user)
-		if res.Error == nil && res.RowsAffected > 0 {
-			database.DB.Model(&user).Update("oidc_subject", claims.Sub)
-			database.DB.Create(&models.UserSSOBinding{
-				ID:           utils.GenerateID(),
-				UserID:       user.ID,
-				Username:     user.Username,
-				ChannelType:  cfg.Type,
-				Subject:      claims.Sub,
-				IdentityName: claims.PreferredUsername,
-				Email:        claims.Email,
-				BindType:     "oauth",
-				CreatedAt:    models.Now(),
-				UpdatedAt:    models.Now(),
-			})
-			return &user, false, nil
-		}
+	// 仅为没有绑定记录的旧账号兼容原始 OIDC 标识。
+	subjects := []string{qualifiedSub}
+	if cfg.Type == constant.SSOTypeOIDC {
+		subjects = append(subjects, claims.Sub)
 	}
-
-	// 未匹配到已绑定的本地账号，直接拒绝登录（不自动建号）
-	return nil, false, ErrUserNotLinked
+	linked := database.DB.Model(&models.UserSSOBinding{}).Select("user_id")
+	res := database.DB.Where("oidc_subject IN ? AND disabled = ? AND id NOT IN (?)", subjects, false, linked).Limit(1).Find(&user)
+	if res.Error != nil {
+		return nil, false, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return nil, false, ErrUserNotLinked
+	}
+	binding = models.UserSSOBinding{ID: utils.GenerateID(), UserID: user.ID, Username: user.Username, ChannelType: cfg.Type, Subject: claims.Sub, IdentityName: claims.PreferredUsername, Email: claims.Email, BindType: "oauth", CreatedAt: models.Now(), UpdatedAt: models.Now()}
+	if err := database.DB.Create(&binding).Error; err != nil {
+		return nil, false, err
+	}
+	return &user, false, nil
 }
 
 // FetchOAuth2Userinfo 通过 Access Token 调用第三方 Userinfo 端点获取用户信息

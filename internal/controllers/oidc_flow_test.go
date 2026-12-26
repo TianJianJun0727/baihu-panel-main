@@ -411,6 +411,14 @@ func TestOAuth2LoginFlowBoundUser(t *testing.T) {
 	if token == "" {
 		t.Fatal("OAuth2 登录成功后未下发认证 Cookie")
 	}
+	if err := userSvc.UpdateOTP(existingUser.ID, "TESTSECRET", true); err != nil {
+		t.Fatal(err)
+	}
+	challenge := httptest.NewRecorder()
+	router.ServeHTTP(challenge, cbReq.Clone(cbReq.Context()))
+	if findCookie(challenge, constant.CookieName) != "" || findCookie(challenge, ssoPendingCookie) == "" || challenge.Header().Get("Location") != "/login?otp=1" {
+		t.Fatal("已开启两步验证时第三方登录必须先验证动态口令")
+	}
 }
 
 // 验证当管理员启用单点登录时，/settings/public 能自动推导并在 sso 字段中正常返回 enabled: true

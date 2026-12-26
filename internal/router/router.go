@@ -31,7 +31,6 @@ type Controllers struct {
 	Notification *controllers.NotificationController
 	AppLog       *controllers.AppLogController
 	SystemWS     *controllers.SystemWSController
-	WebUI        *controllers.WebUIController
 	Monitor      *controllers.MonitorController
 	Data         *controllers.DataController
 	Tag          *controllers.TagController

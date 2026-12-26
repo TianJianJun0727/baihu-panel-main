@@ -1,12 +1,10 @@
 package services
 
 import (
-	"math/rand"
 	"runtime"
 	"sync"
 	"time"
 
-	"github.com/engigu/baihu-panel/internal/constant"
 	"github.com/shirou/gopsutil/v3/cpu"
 	"github.com/shirou/gopsutil/v3/disk"
 	"github.com/shirou/gopsutil/v3/host"
@@ -39,18 +37,13 @@ func GetMonitorService() *MonitorService {
 	return monitorServiceInstance
 }
 
-// GetHostMetrics 获取并返回物理机状态（带有缓存和演示模式伪装）
+// GetHostMetrics 获取并返回物理机状态（带有缓存）
 func (ms *MonitorService) GetHostMetrics() HostMetrics {
 	ms.hostMu.Lock()
 	defer ms.hostMu.Unlock()
 
 	// 缓存 2 秒
 	if time.Since(ms.lastUpdate) < 2*time.Second && ms.metrics.VMem != nil {
-		return ms.metrics
-	}
-
-	if constant.DemoMode {
-		ms.updateDemoMetrics()
 		return ms.metrics
 	}
 
@@ -102,31 +95,4 @@ func (ms *MonitorService) GetRuntimeMetrics() RuntimeMetrics {
 	lastRuntime = time.Now()
 
 	return cachedRuntime
-}
-
-func (ms *MonitorService) updateDemoMetrics() {
-	ms.metrics.CPUPercent = 10 + rand.Float64()*40 // 10% - 50% 的随机 CPU 波动
-
-	totalMem := uint64(8 * 1024 * 1024 * 1024) // 8GB 内存
-	usedMem := uint64(float64(totalMem) * (0.3 + rand.Float64()*0.3)) // 30% - 60% 随机使用率
-	ms.metrics.VMem = &mem.VirtualMemoryStat{
-		Total:       totalMem,
-		Used:        usedMem,
-		UsedPercent: float64(usedMem) / float64(totalMem) * 100,
-	}
-
-	totalDisk := uint64(500 * 1024 * 1024 * 1024) // 500GB 硬盘
-	usedDisk := uint64(float64(totalDisk) * 0.45) // 固定 45% 使用率
-	ms.metrics.DiskUsage = &disk.UsageStat{
-		Total:       totalDisk,
-		Used:        usedDisk,
-		UsedPercent: float64(usedDisk) / float64(totalDisk) * 100,
-	}
-
-	ms.metrics.HostInfo = &host.InfoStat{
-		Platform: "Demo Environment",
-		OS:       "linux",
-		Uptime:   uint64(time.Now().Unix() - 1700000000), // 生成一个较长且持续增加的运行时间
-	}
-	ms.lastUpdate = time.Now()
 }

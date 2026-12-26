@@ -30,13 +30,6 @@ func (dc *DashboardController) GetStats(c *gin.Context) {
 	utils.Success(c, stats)
 }
 
-// GetSentence 获取随机古诗词
-func (dc *DashboardController) GetSentence(c *gin.Context) {
-	utils.Success(c, gin.H{
-		"sentence": constant.GetRandomSentence(),
-	})
-}
-
 // DailyStats 每日统计数据
 type DailyStats struct {
 	Day     string `json:"day"`

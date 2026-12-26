@@ -25,14 +25,7 @@ func cacheControl(value string) gin.HandlerFunc {
 	}
 }
 
-func openFileWithWebui(filename string) (fs.File, error) {
-	webuiSvc := services.NewWebUIService(services.NewSettingsService())
-	if customFS := webuiSvc.GetActiveWebUIFS(); customFS != nil {
-		// 如果启用了定义的前端包，去取定义的路径
-		return customFS.Open(filename)
-	}
-
-	// 如果是默认的，取默认路径
+func openStaticFile(filename string) (fs.File, error) {
 	defaultFS := static.GetFS()
 	if defaultFS == nil {
 		return nil, fs.ErrNotExist
@@ -40,14 +33,7 @@ func openFileWithWebui(filename string) (fs.File, error) {
 	return defaultFS.Open(filename)
 }
 
-func readFileWithWebui(filename string) ([]byte, error) {
-	webuiSvc := services.NewWebUIService(services.NewSettingsService())
-	if customFS := webuiSvc.GetActiveWebUIFS(); customFS != nil {
-		// 如果启用了定义的前端包，去取定义的路径
-		return fs.ReadFile(customFS, filename)
-	}
-
-	// 如果是默认的，取默认路径
+func readStaticFile(filename string) ([]byte, error) {
 	defaultFS := static.GetFS()
 	if defaultFS == nil {
 		return nil, fs.ErrNotExist
@@ -82,7 +68,7 @@ func initStaticRoutes(root *gin.RouterGroup) {
 		}
 
 		// 优先尝试读取 .gz 文件
-		if gzFile, err := openFileWithWebui(gzPath); err == nil {
+		if gzFile, err := openStaticFile(gzPath); err == nil {
 			defer gzFile.Close()
 			ctx.Header("Content-Type", contentType)
 
@@ -102,7 +88,7 @@ func initStaticRoutes(root *gin.RouterGroup) {
 		}
 
 		// 如果没有 .gz，流式读取原文件
-		if file, err := openFileWithWebui(fullPath); err == nil {
+		if file, err := openStaticFile(fullPath); err == nil {
 			defer file.Close()
 			ctx.Header("Content-Type", contentType)
 			ctx.Status(http.StatusOK)
@@ -161,7 +147,7 @@ func initPWARoutes(root *gin.RouterGroup) {
 func handleManifest(ctx *gin.Context) {
 
 	// 读取原始 manifest
-	data, err := readFileWithWebui("manifest.webmanifest")
+	data, err := readStaticFile("manifest.webmanifest")
 	if err != nil {
 		ctx.Status(404)
 		return
@@ -207,7 +193,7 @@ func serveSingleFile(ctx *gin.Context, filename string, contentType string, cach
 	isGzipSupported := strings.Contains(ctx.GetHeader("Accept-Encoding"), "gzip")
 
 	// 尝试流式发送压缩版
-	if gzFile, err := openFileWithWebui(filename + ".gz"); err == nil {
+	if gzFile, err := openStaticFile(filename + ".gz"); err == nil {
 		defer gzFile.Close()
 		if isGzipSupported {
 			ctx.Header("Content-Encoding", "gzip")
@@ -223,7 +209,7 @@ func serveSingleFile(ctx *gin.Context, filename string, contentType string, cach
 	}
 
 	// 尝试流式发送原版
-	if file, err := openFileWithWebui(filename); err == nil {
+	if file, err := openStaticFile(filename); err == nil {
 		defer file.Close()
 		ctx.Status(200)
 		io.Copy(ctx.Writer, file)
@@ -238,12 +224,12 @@ func serveSPA(ctx *gin.Context, urlPrefix string, status int) {
 
 	var data []byte
 	// index.html 较小且需要修改字符串，可以一次性读入内存
-	if gzFile, err := openFileWithWebui("index.html.gz"); err == nil {
+	if gzFile, err := openStaticFile("index.html.gz"); err == nil {
 		defer gzFile.Close()
 		gr, _ := gzip.NewReader(gzFile)
 		data, _ = io.ReadAll(gr)
 		gr.Close()
-	} else if file, err := openFileWithWebui("index.html"); err == nil {
+	} else if file, err := openStaticFile("index.html"); err == nil {
 		defer file.Close()
 		data, _ = io.ReadAll(file)
 	}

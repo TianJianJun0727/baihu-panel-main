@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isAdmin } from '@/access'
 import { ref, computed, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
@@ -159,7 +160,7 @@ async function loadData() {
     allEnvVars.value = envs
     scriptsDir.value = paths?.scripts_dir || PATHS.SCRIPTS_DIR
     if (taskListRes && taskListRes.data) {
-      // 过滤排除仓库同步任务，仅保留普通定时任务
+      // 过滤排除脚本订阅，仅保留普通定时任务
       allTasks.value = taskListRes.data.filter((t: any) => t.type !== TASK_TYPE.REPO)
     }
   } catch { /* ignore */ }
@@ -587,7 +588,7 @@ async function save() {
 
               </div>
             </section>
-            <TaskNotificationConfig ref="notificationConfigRef" :task-id="isEdit ? task?.id : undefined" />
+            <TaskNotificationConfig v-if="isAdmin" ref="notificationConfigRef" :task-id="isEdit ? task?.id : undefined" />
           </div>
         </ScrollArea>
         <div class="flex items-center justify-between px-6 py-4 bg-muted/20 border-t shrink-0 backdrop-blur-sm">

@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/engigu/baihu-panel/internal/constant"
-	"github.com/engigu/baihu-panel/internal/database/migrate_scripts"
 	"github.com/engigu/baihu-panel/internal/logger"
 	"github.com/engigu/baihu-panel/internal/models"
 	"github.com/rs/xid"
@@ -17,6 +16,7 @@ import (
 var allModels = []interface{}{
 	&models.AppLog{},
 	&models.User{},
+	&models.OperationLog{},
 	&models.Task{},
 	&models.TaskLog{},
 	&models.Script{},
@@ -138,8 +138,6 @@ func postMigrations() error {
 	repairCorruptedOtpUsers()
 	// 自动将用户存量 oidc_subject 迁移至专属绑定表
 	migrateExistingUserSSOBindings()
-	// 自动清理历史 SSO 多余创建的账号并合并至本地账号
-	migrate_scripts.CleanLegacySSOUsers(DB, allModels)
 	return nil
 }
 

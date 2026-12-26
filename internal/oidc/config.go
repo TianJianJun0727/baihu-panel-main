@@ -161,6 +161,16 @@ func (r SecurityReader) Scopes(raw string, defaultScopes ...string) []string {
 }
 
 // ResolveRedirectURL 解析回调地址：优先使用管理员配置；留空时根据当前请求动态推导标准回调地址
+func PanelPath(path string) string {
+	if cfg := services.GetConfig(); cfg != nil {
+		prefix := strings.TrimSuffix(cfg.Server.URLPrefix, "/")
+		if prefix != "" && !strings.HasPrefix(path, prefix+"/") {
+			return prefix + path
+		}
+	}
+	return path
+}
+
 func ResolveRedirectURL(custom string, defaultPath string, c *gin.Context) string {
 	if trimmed := strings.TrimSpace(custom); trimmed != "" {
 		return trimmed
@@ -196,7 +206,7 @@ func ResolveRedirectURL(custom string, defaultPath string, c *gin.Context) strin
 			host = c.Request.Host
 		}
 		if host != "" {
-			return fmt.Sprintf("%s://%s%s", scheme, host, defaultPath)
+			return fmt.Sprintf("%s://%s%s", scheme, host, PanelPath(defaultPath))
 		}
 	}
 	return defaultPath
@@ -204,7 +214,7 @@ func ResolveRedirectURL(custom string, defaultPath string, c *gin.Context) strin
 
 // ResolveSSOStatus 解析当前单点登录启用状态与展示信息（支持多身份源并行，用于 /public/settings）
 func ResolveSSOStatus(settingsService *services.SettingsService) gin.H {
-	if constant.DemoMode || settingsService == nil {
+	if settingsService == nil {
 		return gin.H{"enabled": false, "providers": []gin.H{}}
 	}
 

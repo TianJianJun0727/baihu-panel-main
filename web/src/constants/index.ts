@@ -106,7 +106,7 @@ export const TASK_TYPE_CONFIG = {
     borderColor: 'border-cyan-500/20',
   },
   [TASK_TYPE.REPO]: {
-    label: '仓库同步',
+    label: '脚本订阅',
     color: 'text-violet-500 dark:text-violet-400',
     bgColor: 'bg-violet-500/10',
     borderColor: 'border-violet-500/20',

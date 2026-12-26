@@ -1,64 +1,24 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { currentMember, roles, isAdmin, canVisit } from '@/access'
+import { ref, onMounted } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { resetAuthCache } from '@/router'
-import { LayoutDashboard, ListTodo, FileCode, Settings, LogOut, ScrollText, Terminal, Variable, KeyRound, Menu, X, Globe, Bell, Activity, Tag } from 'lucide-vue-next'
+import { LayoutDashboard, ListTodo, FileCode, Settings, LogOut, ScrollText, Terminal, Variable, KeyRound, Menu, X, Globe, Bell, Activity } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import SystemNotice from '@/components/SystemNotice.vue'
 import { api } from '@/api'
 import { useSiteSettings } from '@/composables/useSiteSettings'
 
-const SENTENCE_CACHE_KEY = 'sentence_cache'
-const SENTENCE_CACHE_TIME_KEY = 'sentence_cache_time'
-const CACHE_DURATION = 24 * 60 * 60 * 1000 // 24小时
-
-// 从 localStorage 加载缓存的诗句
-function loadSentenceFromCache(): string | null {
-  try {
-    const cached = localStorage.getItem(SENTENCE_CACHE_KEY)
-    const cacheTime = localStorage.getItem(SENTENCE_CACHE_TIME_KEY)
-
-    if (cached && cacheTime) {
-      const age = Date.now() - parseInt(cacheTime)
-      // 如果缓存未过期，使用缓存
-      if (age < CACHE_DURATION) {
-        return cached
-      }
-    }
-  } catch {
-    // 忽略错误
-  }
-  return null
-}
-
-// 保存诗句到 localStorage
-function saveSentenceToCache(sentence: string) {
-  try {
-    localStorage.setItem(SENTENCE_CACHE_KEY, sentence)
-    localStorage.setItem(SENTENCE_CACHE_TIME_KEY, Date.now().toString())
-  } catch {
-    // 忽略存储错误
-  }
-}
-
 const route = useRoute()
-const cachedSentence = loadSentenceFromCache()
-const sentence = ref(cachedSentence || '欢迎使用白虎面板')
 const { siteSettings, loadSettings } = useSiteSettings()
 const mobileMenuOpen = ref(false)
-const sentenceContent = computed(() => {
-  const match = sentence.value.match(/^"(.+)"—— /)
-  return match ? match[1] : sentence.value
-})
-
 const navItems: Array<{ to: string; icon: any; label: string; exact: boolean; badge?: string }> = [
   { to: '/', icon: LayoutDashboard, label: '概览', exact: true },
   { to: '/tasks', icon: ListTodo, label: '任务管理', exact: true },
   { to: '/editor', icon: FileCode, label: '脚本编辑', exact: false },
   { to: '/history', icon: ScrollText, label: '执行日志', exact: true },
   { to: '/environments', icon: Variable, label: '环境变量', exact: true },
-  { to: '/tags', icon: Tag, label: '标签管理', exact: true },
   { to: '/languages', icon: Globe, label: '依赖管理', exact: true },
   { to: '/terminal', icon: Terminal, label: '在线终端', exact: true },
   { to: '/notify', icon: Bell, label: '通知管理', exact: true },
@@ -86,22 +46,11 @@ async function logout() {
     // 忽略错误
   }
   resetAuthCache()
-  window.location.href = '/login'
-}
-
-async function loadSentence() {
-  try {
-    const res = await api.dashboard.sentence()
-    sentence.value = res.sentence
-    saveSentenceToCache(res.sentence) // 保存到缓存
-  } catch {
-    // 加载失败保持默认或缓存值
-  }
+  window.location.href = ((window as any).__BASE_URL__ || '') + '/login'
 }
 
 onMounted(() => {
   loadSettings()
-  loadSentence() // 后台更新诗句
 })
 </script>
 
@@ -132,7 +81,7 @@ onMounted(() => {
           </Button>
         </div>
         <nav class="flex-1 px-3 py-3 space-y-1 flex flex-col items-center overflow-y-auto">
-          <RouterLink v-for="item in navItems" :key="item.to" :to="item.to" custom v-slot="{ navigate }">
+          <RouterLink v-for="item in navItems.filter(item => canVisit(item.to))" :key="item.to" :to="item.to" custom v-slot="{ navigate }">
             <Button variant="ghost"
               :class="[
                 'justify-center gap-2.5 h-9 px-3 w-full max-w-[140px] transition-all duration-200 menu-item relative',
@@ -142,7 +91,7 @@ onMounted(() => {
               ]"
               @click="handleNavClick(navigate)">
               <component :is="item.icon" class="h-4 w-4 shrink-0" />
-              <span>{{ item.label }}</span>
+              <span>{{ item.to === '/settings' && !isAdmin ? '账号安全' : item.label }}</span>
               <span
                 v-if="item.badge"
                 class="absolute top-0.5 right-1 px-1 py-[0.5px] rounded text-[8px] font-bold tracking-tighter uppercase scale-75 origin-top-right border border-amber-500/50 bg-amber-500/15 text-amber-500 shadow-sm leading-none pointer-events-none"
@@ -171,14 +120,12 @@ onMounted(() => {
               <Menu class="h-5 w-5 text-muted-foreground" />
             </Button>
             <div class="flex flex-col sm:flex-row sm:items-baseline sm:gap-2 truncate min-w-0 flex-1">
-              <span class="text-sm text-muted-foreground truncate font-normal poem-sentence" :title="sentence">
-                <span class="hidden sm:inline">{{ sentence }}</span>
-                <span class="sm:hidden">{{ sentenceContent }}</span>
-              </span>
+              <span class="text-sm font-medium truncate">{{ route.path === '/settings' && !isAdmin ? '账号安全' : navItems.find(isItemActive)?.label }}</span>
             </div>
           </div>
           <div class="flex items-center gap-1 sm:gap-2.5 shrink-0">
-            <SystemNotice />
+            <span v-if="currentMember" class="text-xs text-muted-foreground max-w-36 truncate">{{ currentMember.username }} · {{ roles[currentMember.role] }}</span>
+            <SystemNotice v-if="isAdmin" />
             <ThemeToggle />
           </div>
         </header>
@@ -211,17 +158,6 @@ onMounted(() => {
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(0, 0, 0, 0.1);
-}
-
-.poem-sentence {
-  transition: opacity 0.3s ease;
-}
-
-@media (max-width: 639px) {
-  .poem-sentence {
-    /* 与卡片标题保持一致，使用标准 font-medium 并取消淡化 */
-    letter-spacing: 0.01em;
-  }
 }
 
 @media (min-width: 1200px) {

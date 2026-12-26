@@ -48,6 +48,7 @@ type tableConfig struct {
 func (s *BackupService) getTableConfigs() []tableConfig {
 	return []tableConfig{
 		{"users.json", s.exportTable(&[]models.User{}), s.restoreTable(&[]models.User{})},
+		{"sso_bindings.json", s.exportTable(&[]models.UserSSOBinding{}), s.restoreTable(&[]models.UserSSOBinding{})},
 		{"tasks.json", s.exportTable(&[]models.Task{}), s.restoreTable(&[]models.Task{})},
 		{"task_logs.json", s.exportTable(&[]models.TaskLog{}), s.restoreTable(&[]models.TaskLog{})},
 		{"envs.json", s.exportTable(&[]models.EnvironmentVariable{}), s.restoreTable(&[]models.EnvironmentVariable{})},
@@ -223,6 +224,9 @@ func (s *BackupService) Restore(zipPath string) error {
 	// 开启全局事务
 	err = database.DB.Transaction(func(tx *gorm.DB) error {
 		// 1. 清空现有数据（物理删除）
+		if err := tx.Where("1=1").Delete(&models.UserSSOBinding{}).Error; err != nil {
+			return err
+		}
 		tx.Where("1=1").Delete(&models.User{})
 		tx.Where("1=1").Delete(&models.Task{})
 		tx.Where("1=1").Delete(&models.TaskLog{})
@@ -322,6 +326,8 @@ func (s *BackupService) restoreFromZipFile(tx *gorm.DB, f *zip.File, filename st
 	switch filename {
 	case "users.json":
 		return s.restoreUsers(tx, decoder)
+	case "sso_bindings.json":
+		return restoreStreamBatch[models.UserSSOBinding](tx, decoder)
 	case "tasks.json":
 		return s.restoreTasks(tx, decoder)
 	case "task_logs.json":

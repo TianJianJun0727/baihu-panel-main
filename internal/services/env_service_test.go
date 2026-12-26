@@ -203,13 +203,13 @@ func TestEnvService_UpsertSecretByName_LegacySecretName(t *testing.T) {
 	}
 }
 
-func TestEnvService_UpsertSecretByName_UserScope(t *testing.T) {
+func TestEnvService_UpsertSecretByName_Shared(t *testing.T) {
 	es := setupUpsertSecretTestDB(t)
 	if _, wasCreated, err := es.UpsertSecretByName("user-1", "API_TOKEN", "token-1", "", "", true); err != nil || !wasCreated {
 		t.Fatalf("创建 user-1 机密失败: %v", err)
 	}
-	if _, wasCreated, err := es.UpsertSecretByName("user-2", "API_TOKEN", "token-2", "", "", true); err != nil || !wasCreated {
-		t.Fatalf("user-2 不应看到 user-1 的机密: created=%v, err=%v", wasCreated, err)
+	if _, wasCreated, err := es.UpsertSecretByName("user-2", "API_TOKEN", "token-2", "", "", true); err != nil || wasCreated {
+		t.Fatalf("其他成员更新同名加密变量时，应复用现有记录: created=%v, err=%v", wasCreated, err)
 	}
 }
 

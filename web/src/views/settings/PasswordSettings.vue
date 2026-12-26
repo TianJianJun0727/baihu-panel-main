@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { currentMember, roles } from '@/access'
 import { ref, onMounted } from 'vue'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -6,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
-  AlertTriangle,
   ShieldCheck,
   KeyRound,
   User,
@@ -25,13 +25,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { withDemoGuard } from '@/utils/demo'
 
 const initialUsername = ref('')
 const username = ref('')
 const newPassword = ref('')
 const confirmPassword = ref('')
-const demoMode = ref(false)
 
 const showNewPwd = ref(false)
 const showConfirmPwd = ref(false)
@@ -43,11 +41,7 @@ const isSubmitting = ref(false)
 
 async function loadData() {
   try {
-    const [publicSite, me] = await Promise.all([
-      api.settings.getPublicSite(),
-      api.auth.me()
-    ])
-    demoMode.value = publicSite.demo_mode || false
+    const me = await api.auth.me()
     username.value = me.username
     initialUsername.value = me.username
   } catch {
@@ -56,7 +50,7 @@ async function loadData() {
 }
 
 // 点击保存，先进行前置校验
-const prepareUpdate = withDemoGuard(() => {
+const prepareUpdate = () => {
   // 1. 基础合法性校验
   if (!username.value.trim()) {
     toast.error('账户名不能为空')
@@ -88,7 +82,7 @@ const prepareUpdate = withDemoGuard(() => {
   verifyOldUsername.value = ''
   verifyOldPassword.value = ''
   showVerifyDialog.value = true
-}, '演示模式下禁止修改凭据')
+}
 
 // 弹窗确认，执行真正的修改流程
 async function handleFinalUpdate() {
@@ -137,16 +131,9 @@ onMounted(loadData)
               <KeyRound class="w-4 h-4 text-primary" />
               <span>账户凭据管理</span>
             </CardTitle>
-            <Badge
-              v-if="demoMode"
-              variant="destructive"
-              class="text-[10px] px-1.5 py-0 font-normal"
-            >
-              演示模式禁用
-            </Badge>
           </div>
           <CardDescription class="text-xs leading-relaxed pt-0.5">
-            维护系统管理员主账号名称及登录密码，强化访问安全保护。
+            修改自己的用户名和登录密码。
           </CardDescription>
         </div>
       </div>
@@ -154,11 +141,7 @@ onMounted(loadData)
 
     <CardContent class="flex-1 flex flex-col justify-between px-5 pb-0 pt-0 space-y-4">
       <div class="space-y-3.5">
-        <!-- 演示模式警示 -->
-        <div v-if="demoMode" class="flex items-center gap-2 p-3 rounded-xl bg-destructive/10 text-destructive text-xs">
-          <AlertTriangle class="h-4 w-4 shrink-0" />
-          <span>演示模式下已锁定敏感凭据修改，防止公开访问被恶意篡改。</span>
-        </div>
+
 
         <!-- 当前账号身份卡片 -->
         <div class="p-3.5 rounded-xl border border-border/70 bg-muted/20 flex items-center justify-between">
@@ -169,13 +152,12 @@ onMounted(loadData)
             <div>
               <div class="flex items-center gap-2">
                 <span class="text-xs font-bold text-foreground">
-                  {{ initialUsername || 'admin' }}
+                  {{ initialUsername || currentMember?.username }}
                 </span>
                 <Badge variant="outline" class="text-[9px] px-1 py-0 h-4 border-primary/30 text-primary">
-                  超级管理员
+                  {{ currentMember && roles[currentMember.role] }}
                 </Badge>
               </div>
-              <div class="text-[10px] text-muted-foreground pt-0.5">系统主管理权限主体</div>
             </div>
           </div>
 
@@ -197,7 +179,7 @@ onMounted(loadData)
               v-model="username"
               placeholder="输入新的管理员登录账号"
               class="h-9 text-xs"
-              :disabled="demoMode"
+
             />
           </div>
 
@@ -214,7 +196,7 @@ onMounted(loadData)
                   :type="showNewPwd ? 'text' : 'password'"
                   placeholder="若不修改请留空"
                   class="h-9 text-xs pr-8"
-                  :disabled="demoMode"
+
                   autocomplete="new-password"
                 />
                 <button
@@ -239,7 +221,7 @@ onMounted(loadData)
                   :type="showConfirmPwd ? 'text' : 'password'"
                   placeholder="再次输入新密码"
                   class="h-9 text-xs pr-8"
-                  :disabled="demoMode"
+
                   autocomplete="new-password"
                 />
                 <button
@@ -263,7 +245,7 @@ onMounted(loadData)
         </span>
         <Button
           @click="prepareUpdate"
-          :disabled="demoMode"
+
           class="h-8.5 px-4 text-xs font-medium shadow-sm"
         >
           保存凭据修改

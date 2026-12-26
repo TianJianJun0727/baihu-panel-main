@@ -78,7 +78,6 @@ func copyDir(src, dest string) error {
 	return nil
 }
 
-
 // IsBinaryFile 判断指定路径的文件是否为二进制文件
 func IsBinaryFile(filePath string) (bool, error) {
 	file, err := os.Open(filePath)
@@ -160,11 +159,9 @@ func SafeJoin(baseDir string, subPaths ...string) (string, bool) {
 
 // SanitizeFilename 清洗上传的文件名，提取纯文件名，防止包含任何相对或绝对路径穿越字符
 func SanitizeFilename(filename string) string {
-	clean := filepath.Base(filepath.Clean(filename))
+	clean := filepath.Base(filepath.Clean(strings.ReplaceAll(filename, `\`, "/")))
 	if clean == "." || clean == ".." || clean == string(filepath.Separator) || clean == "/" || clean == "\\" {
 		return ""
 	}
 	return clean
 }
-
-

@@ -140,7 +140,7 @@ const emit = defineEmits<{
       </div>
       <div v-for="(task, index) in tasks" :key="task.id" class="w-full">
 
-        <!-- 业务场景 B: Git 仓库同步任务 -->
+        <!-- 业务场景 B: Git 脚本订阅 -->
         <RepoTaskRow
           v-if="task.type === TASK_TYPE.REPO"
           :task="task"

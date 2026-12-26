@@ -20,7 +20,6 @@ import {
   Eye,
   EyeOff,
   ExternalLink,
-  AlertTriangle,
   Sparkles,
   HelpCircle,
   Lock,
@@ -37,7 +36,6 @@ const loading = ref(false)
 const saving = ref(false)
 const testingOidc = ref(false)
 const testingOAuth2 = ref(false)
-const demoMode = ref(false)
 const showSecretOidc = ref(false)
 const showSecretOAuth2 = ref(false)
 const copiedOidc = ref(false)
@@ -323,10 +321,6 @@ useRegisterSettingSection({
 })
 
 async function save() {
-  if (demoMode.value) {
-    toast.error('演示模式下禁止修改单点登录配置')
-    return
-  }
 
   cleanOidcIssuer()
 
@@ -394,10 +388,6 @@ async function save() {
 }
 
 async function handleTestOidc() {
-  if (demoMode.value) {
-    toast.error('演示模式下禁止测试')
-    return
-  }
   cleanOidcIssuer()
   if (!form.value.oidc_issuer.trim()) {
     toast.error('请先填写 Issuer（提供方根地址）')
@@ -419,10 +409,6 @@ async function handleTestOidc() {
 }
 
 async function handleTestOAuth2() {
-  if (demoMode.value) {
-    toast.error('演示模式下禁止测试')
-    return
-  }
   if (!form.value.oauth2_auth_url.trim() || !form.value.oauth2_token_url.trim() || !form.value.oauth2_userinfo_url.trim()) {
     toast.error('请完整填写授权、令牌与用户信息端点')
     return
@@ -444,18 +430,9 @@ async function handleTestOAuth2() {
   }
 }
 
-async function loadDemoMode() {
-  try {
-    const res = await api.settings.getPublicSite()
-    demoMode.value = !!res.demo_mode
-  } catch {
-    demoMode.value = false
-  }
-}
 
 onMounted(() => {
   loadSection()
-  loadDemoMode()
 })
 </script>
 
@@ -471,14 +448,7 @@ onMounted(() => {
               <span class="whitespace-nowrap font-bold">统一单点登录与第三方认证 (SSO)</span>
             </CardTitle>
             <Badge
-              v-if="demoMode"
-              variant="destructive"
-              class="text-[10px] px-1.5 py-0 font-normal shrink-0"
-            >
-              演示模式禁用
-            </Badge>
-            <Badge
-              v-else-if="savedOidcEnabled && savedOAuth2Enabled"
+              v-if="savedOidcEnabled && savedOAuth2Enabled"
               variant="secondary"
               class="text-[10px] px-1.5 py-0 font-normal bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 shrink-0"
             >
@@ -620,14 +590,6 @@ onMounted(() => {
 
       <!-- ==================== 2. 通道参数配置视图 (Tab 2) ==================== -->
       <div v-show="mainTab === 'config'" class="space-y-3.5 animate-in fade-in duration-150">
-        <!-- 演示模式警示条 -->
-        <div
-          v-if="demoMode"
-          class="flex items-center gap-2 p-3 rounded-xl bg-destructive/10 text-destructive text-xs"
-        >
-          <AlertTriangle class="h-4 w-4 shrink-0" />
-          <span>演示模式下已锁定单点登录凭据与安全参数配置。</span>
-        </div>
 
         <!-- 对接指引折叠面板 -->
         <div
@@ -752,7 +714,7 @@ onMounted(() => {
                 variant="outline"
                 size="sm"
                 @click="handleTestOidc"
-                :disabled="testingOidc || saving || loading || demoMode"
+                :disabled="testingOidc || saving || loading"
                 class="h-8 px-2.5 sm:px-3 text-xs font-medium shadow-xs gap-1.5 bg-background/80 hover:bg-background shrink-0"
               >
                 <Loader2 v-if="testingOidc" class="h-3.5 w-3.5 animate-spin" />
@@ -770,7 +732,7 @@ onMounted(() => {
                   :model-value="form.oidc_enabled"
                   @update:model-value="(val) => (form.oidc_enabled = val)"
                   id="oidc-channel-enabled"
-                  :disabled="demoMode || loading"
+                  :disabled="loading"
                 />
                 <Label for="oidc-channel-enabled" class="text-xs cursor-pointer select-none">
                   {{ form.oidc_enabled ? '已开启' : '开启' }}
@@ -837,7 +799,7 @@ onMounted(() => {
               placeholder="https://id.example.com"
               class="h-9 text-xs font-mono"
               :class="diffClass('oidc_issuer')"
-              :disabled="demoMode || loading"
+              :disabled="loading"
               @blur="cleanOidcIssuer"
             />
             <p class="text-[11px] text-muted-foreground pt-0.5 flex items-center gap-1.5">
@@ -864,7 +826,7 @@ onMounted(() => {
                 placeholder="例如 Pocket ID 或 Keycloak Client ID"
                 class="h-9 text-xs font-mono"
                 :class="diffClass('oidc_client_id')"
-                :disabled="demoMode || loading"
+                :disabled="loading"
               />
             </div>
 
@@ -884,7 +846,7 @@ onMounted(() => {
                   :type="showSecretOidc ? 'text' : 'password'"
                   class="h-9 pr-8 text-xs font-mono"
                   :class="diffClass('oidc_client_secret')"
-                  :disabled="demoMode || loading"
+                  :disabled="loading"
                   placeholder="留空保持不变"
                 />
                 <button
@@ -918,7 +880,7 @@ onMounted(() => {
                   :key="s"
                   type="button"
                   @click="addOidcScope(s)"
-                  :disabled="demoMode || loading"
+                  :disabled="loading"
                   class="text-[10px] px-1.5 py-0.5 rounded bg-muted hover:bg-muted/80 text-foreground border border-border/50 transition-colors disabled:opacity-50 shrink-0"
                 >
                   +{{ s }}
@@ -930,7 +892,7 @@ onMounted(() => {
               placeholder="例如 groups 或 roles，按需追加"
               class="h-9 text-xs font-mono"
               :class="diffClass('oidc_scopes')"
-              :disabled="demoMode || loading"
+              :disabled="loading"
             />
           </div>
         </div>
@@ -973,7 +935,7 @@ onMounted(() => {
                 variant="outline"
                 size="sm"
                 @click="handleTestOAuth2"
-                :disabled="testingOAuth2 || saving || loading || demoMode"
+                :disabled="testingOAuth2 || saving || loading"
                 class="h-8 px-2.5 sm:px-3 text-xs font-medium shadow-xs gap-1.5 bg-background/80 hover:bg-background shrink-0"
               >
                 <Loader2 v-if="testingOAuth2" class="h-3.5 w-3.5 animate-spin" />
@@ -991,7 +953,7 @@ onMounted(() => {
                   :model-value="form.oauth2_enabled"
                   @update:model-value="(val) => (form.oauth2_enabled = val)"
                   id="oauth2-channel-enabled"
-                  :disabled="demoMode || loading"
+                  :disabled="loading"
                 />
                 <Label for="oauth2-channel-enabled" class="text-xs cursor-pointer select-none">
                   {{ form.oauth2_enabled ? '已开启' : '开启' }}
@@ -1012,7 +974,7 @@ onMounted(() => {
                 :key="p.name"
                 type="button"
                 class="h-7 text-xs px-2.5 rounded-md border border-border/80 bg-background hover:bg-muted/80 hover:border-primary/50 text-foreground transition-all flex items-center gap-1 font-medium disabled:opacity-50"
-                :disabled="demoMode || loading"
+                :disabled="loading"
                 @click="applyOAuth2Preset(p)"
               >
                 <span>{{ p.name }}</span>
@@ -1066,7 +1028,7 @@ onMounted(() => {
                 placeholder="https://github.com/login/oauth/authorize"
                 class="h-9 text-xs font-mono"
                 :class="diffClass('oauth2_auth_url')"
-                :disabled="demoMode || loading"
+                :disabled="loading"
               />
             </div>
 
@@ -1085,7 +1047,7 @@ onMounted(() => {
                 placeholder="https://github.com/login/oauth/access_token"
                 class="h-9 text-xs font-mono"
                 :class="diffClass('oauth2_token_url')"
-                :disabled="demoMode || loading"
+                :disabled="loading"
               />
             </div>
 
@@ -1104,7 +1066,7 @@ onMounted(() => {
                 placeholder="https://api.github.com/user"
                 class="h-9 text-xs font-mono"
                 :class="diffClass('oauth2_userinfo_url')"
-                :disabled="demoMode || loading"
+                :disabled="loading"
               />
             </div>
           </div>
@@ -1126,7 +1088,7 @@ onMounted(() => {
                 placeholder="例如 GitHub 或 Gitee"
                 class="h-9 text-xs"
                 :class="diffClass('oauth2_name')"
-                :disabled="demoMode || loading"
+                :disabled="loading"
               />
             </div>
 
@@ -1145,7 +1107,7 @@ onMounted(() => {
                 placeholder="例如 id 或 sub"
                 class="h-9 text-xs font-mono"
                 :class="diffClass('oauth2_user_key')"
-                :disabled="demoMode || loading"
+                :disabled="loading"
               />
             </div>
           </div>
@@ -1168,7 +1130,7 @@ onMounted(() => {
                 placeholder="例如 GitHub OAuth App Client ID"
                 class="h-9 text-xs font-mono"
                 :class="diffClass('oauth2_client_id')"
-                :disabled="demoMode || loading"
+                :disabled="loading"
               />
             </div>
 
@@ -1188,7 +1150,7 @@ onMounted(() => {
                   :type="showSecretOAuth2 ? 'text' : 'password'"
                   class="h-9 pr-8 text-xs font-mono"
                   :class="diffClass('oauth2_client_secret')"
-                  :disabled="demoMode || loading"
+                  :disabled="loading"
                   placeholder="留空保持不变"
                 />
                 <button
@@ -1222,7 +1184,7 @@ onMounted(() => {
                   :key="s"
                   type="button"
                   @click="addOAuth2Scope(s)"
-                  :disabled="demoMode || loading"
+                  :disabled="loading"
                   class="text-[10px] px-1.5 py-0.5 rounded bg-muted hover:bg-muted/80 text-foreground border border-border/50 transition-colors disabled:opacity-50 shrink-0"
                 >
                   +{{ s }}
@@ -1234,7 +1196,7 @@ onMounted(() => {
               placeholder="例如 read:user user:email"
               class="h-9 text-xs font-mono"
               :class="diffClass('oauth2_scopes')"
-              :disabled="demoMode || loading"
+              :disabled="loading"
             />
           </div>
         </div>

@@ -9,9 +9,7 @@ import (
 	"github.com/engigu/baihu-panel/cmd/resetpwd"
 	"github.com/engigu/baihu-panel/cmd/restore"
 	"github.com/engigu/baihu-panel/cmd/task"
-	"github.com/engigu/baihu-panel/cmd/tui"
 	"github.com/engigu/baihu-panel/cmd/version"
-	"github.com/engigu/baihu-panel/cmd/webui"
 	"github.com/engigu/baihu-panel/internal/bootstrap"
 )
 
@@ -31,10 +29,6 @@ func InitHandlers() {
 	RegisterHandler("resetpwd", resetpwd.Run)
 	RegisterHandler("restore", restore.Run)
 	RegisterHandler("task", task.Run)
-	RegisterHandler("webui", webui.Run)
-
-	// 注册交互式终端管理控制台 (TUI)
-	RegisterHandlerWithConfig("tui", tui.Run, false)
 
 	// 轻量级命令显式标记 RequireContext = false
 	RegisterHandlerWithConfig("version", version.Run, false)

@@ -61,15 +61,11 @@ func (pc *PublicController) GetPublicSettings(c *gin.Context) {
 		icon = constant.DefaultIcon
 	}
 
-	// 提取轻量无敏感信息的 SSO 状态（type、name、enabled）
-	ssoStatus := oidc.ResolveSSOStatus(pc.settingsService)
-
 	res := gin.H{
 		constant.KeyTitle:    title,
 		constant.KeySubtitle: subtitle,
 		constant.KeyIcon:     icon,
-		"demo_mode":          constant.DemoMode,
-		"sso":                ssoStatus,
+		"sso":                oidc.ResolveSSOStatus(pc.settingsService),
 	}
 
 	// 写入常驻内存缓存（30s 兜底自动过期；面板修改时 0ms 瞬间主动失效）

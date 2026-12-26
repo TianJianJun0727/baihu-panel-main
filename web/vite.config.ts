@@ -165,7 +165,7 @@ export default defineConfig({
               return 'vendor-monaco'
             }
             // 图表相关
-            if (id.includes('apexcharts') || id.includes('chart.js') || id.includes('vue3-apexcharts') || id.includes('vue-chartjs')) {
+            if (id.includes('apexcharts') || id.includes('chart.js') || id.includes('vue-chartjs')) {
               return 'vendor-charts'
             }
             // 终端相关
@@ -173,7 +173,7 @@ export default defineConfig({
               return 'vendor-terminal'
             }
             // 基础 UI 库
-            if (id.includes('radix-vue') || id.includes('reka-ui') || id.includes('lucide-vue-next') || id.includes('date-fns')) {
+            if (id.includes('reka-ui') || id.includes('lucide-vue-next') || id.includes('date-fns')) {
               return 'vendor-ui'
             }
             // 其他基础依赖

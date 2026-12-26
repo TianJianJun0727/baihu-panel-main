@@ -90,6 +90,9 @@ func (ec *EnvController) CreateEnvVar(c *gin.Context) {
 
 	envVar := ec.envService.CreateEnvVar(req.Name, req.Value, req.Remark, req.Type, hidden, enabled, userID)
 	if envVar != nil {
+		c.Set("auditTarget", envVar.ID)
+	}
+	if envVar != nil {
 		relation.DataRelation.SaveTags(envVar.ID, constant.RelationTypeEnvTag, req.Tags)
 		envVar.Tags = req.Tags
 	}

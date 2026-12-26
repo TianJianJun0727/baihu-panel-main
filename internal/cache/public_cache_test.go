@@ -16,9 +16,8 @@ func TestPublicSettingsCache(t *testing.T) {
 
 	// 2. 写入缓存并读取验证 (0ms 命中)
 	mockData := map[string]any{
-		"title":     "测试面板",
-		"subtitle":  "测试副标题",
-		"demo_mode": false,
+		"title":    "测试面板",
+		"subtitle": "测试副标题",
 	}
 	SetPublicSettingsCache(mockData)
 

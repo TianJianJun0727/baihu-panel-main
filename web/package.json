@@ -27,12 +27,10 @@
     "cronstrue": "^3.14.0",
     "date-fns": "^4.1.0",
     "fzstd": "^0.1.1",
-    "lucide-react": "^0.562.0",
     "lucide-vue-next": "^0.562.0",
     "monaco-editor": "^0.52.0",
     "pako": "^2.1.0",
     "qrcode.vue": "^3.10.0",
-    "radix-vue": "^1.9.17",
     "reka-ui": "^2.6.1",
     "tailwind-merge": "^3.4.0",
     "tailwindcss": "^4.1.18",
@@ -40,8 +38,7 @@
     "vue": "^3.5.44",
     "vue-chartjs": "^5.3.4",
     "vue-router": "^4.6.4",
-    "vue-sonner": "^2.0.9",
-    "vue3-apexcharts": "^1.10.0"
+    "vue-sonner": "^2.0.9"
   },
   "allowScripts": {
     "vue-demi@0.14.10": true,

@@ -31,7 +31,7 @@ function copyText() {
   <BaihuDialog :open="open" title="导出同步指令" @update:open="$emit('update:open', $event)">
     <div class="space-y-4 py-2">
       <div class="text-xs text-muted-foreground leading-relaxed">
-        您可以复制并分享此指令，在其他部署了白虎面板的系统上导入该仓库同步任务：
+        您可以复制并分享此指令，在其他部署了白虎面板的系统上导入该脚本订阅：
       </div>
       <div class="relative">
         <textarea

@@ -44,7 +44,7 @@ export default defineConfig({
                     { text: '依赖管理', link: '/guide/languages' },
                     { text: '在线终端', link: '/guide/terminal' },
                     { text: '通知管理', link: '/guide/notify' },
-                    { text: '仓库同步', link: '/guide/sync' },
+                    { text: '脚本订阅', link: '/guide/sync' },
                     { text: '安全与登录认证', link: '/guide/security' },
                     { text: '命令行(CLI)', link: '/guide/cli' },
                     {
@@ -62,7 +62,6 @@ export default defineConfig({
                 text: '部署配置',
                 items: [
                     { text: '系统配置', link: '/guide/configuration' },
-                    { text: '前端定制(WebUI)', link: '/guide/webui' },
                     { text: '反向代理', link: '/guide/nginx' }
                 ]
             },

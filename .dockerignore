@@ -1,0 +1,17 @@
+.git
+.github
+**/node_modules
+**/.DS_Store
+web/dist
+web/dev-dist
+internal/static/dist
+docs
+bin
+tmp
+data
+envs
+configs/config.ini
+configs/config.local.json
+*.log
+.env
+.env.*

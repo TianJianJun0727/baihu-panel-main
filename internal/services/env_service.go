@@ -419,7 +419,7 @@ func (es *EnvService) UpdateEnvVarWithTags(id, name, value, remark, envType stri
 // GetDefaultAdminUserID 获取默认管理员用户 ID
 func (es *EnvService) GetDefaultAdminUserID() string {
 	var adminUser models.User
-	res := database.DB.Where("role = ?", constant.AdminRole).Limit(1).Find(&adminUser)
+	res := database.DB.Where("role = ? AND disabled = ?", constant.AdminRole, false).Limit(1).Find(&adminUser)
 	if res.Error == nil && res.RowsAffected > 0 {
 		return adminUser.ID
 	}
@@ -465,7 +465,7 @@ func (es *EnvService) UpsertSecretByName(userID, name, value, remark, tags strin
 	}
 
 	var existingEnvs []models.EnvironmentVariable
-	if err := database.DB.Where("user_id = ? AND name = ?", userID, name).Find(&existingEnvs).Error; err != nil {
+	if err := database.DB.Where("name = ?", name).Find(&existingEnvs).Error; err != nil {
 		return nil, false, err
 	}
 	if len(existingEnvs) > 1 {

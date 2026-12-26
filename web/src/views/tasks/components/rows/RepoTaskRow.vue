@@ -88,7 +88,7 @@ function getRepoConfig(task: Task) {
         </template>
       </div>
 
-      <span class="w-8 shrink-0 flex justify-center" title="仓库同步任务">
+      <span class="w-8 shrink-0 flex justify-center" title="脚本订阅">
         <GitBranch class="h-4 w-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.REPO]?.color" />
       </span>
 
@@ -155,7 +155,7 @@ function getRepoConfig(task: Task) {
           variant="ghost"
           size="icon"
           class="h-6 w-6"
-          title="开始同步"
+          title="立即同步"
           @click="$emit('run', task.id)"
           :disabled="executingTaskId === task.id"
         >
@@ -281,7 +281,7 @@ function getRepoConfig(task: Task) {
             @click="$emit('run', task.id)"
             :disabled="executingTaskId === task.id"
           >
-            <Play class="h-3 w-3 mr-1" /> 同步
+            <Play class="h-3 w-3 mr-1" /> 立即同步
           </Button>
           <Button variant="ghost" size="sm" class="h-7 text-xs px-2" @click="$emit('viewLogs', task.id)">
             <ScrollText class="h-3 w-3 mr-1" /> 日志

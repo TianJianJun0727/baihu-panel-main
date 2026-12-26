@@ -146,13 +146,6 @@ func LoadConfig(path string) (*AppConfig, error) {
 	// 暂存旧的 Secret，不再直接给 constant 赋值（改为到 settings 初始化时判断）
 	// constant.Secret = Config.Security.Secret
 
-	// 设置演示模式
-	if v := os.Getenv("BH_DEMO_MODE"); v == "true" || v == "1" {
-		constant.DemoMode = true
-		logger.Info("[Config] 演示模式已启用")
-		_ = os.Unsetenv("BH_DEMO_MODE")
-	}
-
 	// 输出配置信息（隐藏敏感信息）
 	logger.Infof("[Config] 服务地址: %s:%d", Config.Server.Host, Config.Server.Port)
 	if Config.Server.URLPrefix != "" {

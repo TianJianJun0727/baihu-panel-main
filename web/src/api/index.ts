@@ -124,6 +124,7 @@ export async function request<T>(url: string, options?: RequestInit): Promise<T>
   return json.data
 }
 
+import { currentMember, type Member } from '@/access'
 // 检查登录状态（不触发自动跳转）
 export async function checkAuth(): Promise<boolean> {
   try {
@@ -131,7 +132,8 @@ export async function checkAuth(): Promise<boolean> {
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' }
     })
-    const json: ApiResponse<{ username: string }> = await res.json()
+    const json: ApiResponse<Member> = await res.json()
+    currentMember.value = json.code === 200 ? json.data : undefined
     return json.code === 200
   } catch {
     return false
@@ -142,7 +144,6 @@ export interface PublicSettingsResponse {
   title: string
   subtitle: string
   icon: string
-  demo_mode: boolean
   sso?: {
     enabled: boolean
     type?: string
@@ -332,7 +333,6 @@ export const api = {
   },
   dashboard: {
     stats: () => request<Stats>('/stats'),
-    sentence: () => request<{ sentence: string }>('/sentence'),
     sendStats: (days?: number) => request<DailyStats[]>(`/sendstats${days ? `?days=${days}` : ''}`),
     taskStats: (days?: number) => request<TaskStatsItem[]>(`/taskstats${days ? `?days=${days}` : ''}`)
   },
@@ -353,7 +353,6 @@ export const api = {
       request('/settings/scheduler', { method: 'PUT', body: JSON.stringify(data) }),
     getPaths: () => request<{ scripts_dir: string }>('/settings/paths'),
     getAbout: () => request<AboutInfo>('/settings/about'),
-    getChangelog: () => request<string>('/settings/changelog'),
     get: (section: string, key: string) => request<string>(`/settings/${section}/${key}`),
     getSection: (section: string) => request<Record<string, string>>(`/settings/${section}`),
     setSection: (section: string, values: Record<string, string>) => {
@@ -548,45 +547,12 @@ export const api = {
     markAsRead: (data: { id?: string; category?: string }) => request('/app-logs/read', { method: 'POST', body: JSON.stringify(data) }),
     clear: (category: string) => request('/app-logs/clear', { method: 'POST', body: JSON.stringify({ category }) })
   },
-  webui: {
-    list: () => request<WebUI[]>('/webui'),
-    upload: async (file: File) => {
-      const formData = new FormData()
-      formData.append('file', file)
-      const res = await fetch(`${API_BASE_URL}/webui/upload`, {
-        method: 'POST',
-        credentials: 'include',
-        body: formData
-      })
-      let json: ApiResponse<{ message: string, theme: string }>
-      try {
-        json = await res.json()
-      } catch {
-        throw new Error(`请求失败 (HTTP ${res.status})`)
-      }
-      if (json.code === 401) {
-        window.location.href = BASE_URL + '/login'
-        throw new Error('请先登录')
-      }
-      if (json.code !== 200) throw new Error(json.msg || '上传失败')
-      return json.data
-    },
-    setActive: (name: string) => request<{ message: string }>('/webui/active', { method: 'PUT', body: JSON.stringify({ name }) }),
-    delete: (name: string) => request<{ message: string }>(`/webui/${name}`, { method: 'DELETE' })
-  },
   system: {
     export: (data: { task_ids?: string[], env_ids?: string[] }) => request<any>('/system/export', { method: 'POST', body: JSON.stringify(data) })
   },
 }
 
 
-export interface WebUI {
-  name: string
-  version: string
-  author: string
-  description: string
-  min_panel_version: string
-}
 
 export interface FileNode {
   name: string
@@ -754,14 +720,7 @@ export interface LogDetail {
 
 export interface AboutInfo {
   version: string
-  remote_version?: string
   build_time: string
-  mem_usage: string
-  goroutines: number
-  uptime: number
-  task_count: number
-  log_count: number
-  env_count: number
 }
 
 export interface SiteSettings {
@@ -786,8 +745,6 @@ export interface SiteSettings {
   cache_max_mb?: string
   cache_trim_spec?: string
   task_finished_trim?: boolean
-  active_webui?: string
-  demo_mode?: string
 }
 
 export interface SchedulerSettings {

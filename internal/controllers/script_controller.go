@@ -40,12 +40,13 @@ func (sc *ScriptController) CreateScript(c *gin.Context) {
 	}
 
 	script := sc.scriptService.CreateScript(req.Name, req.Content, userID)
+	c.Set("auditTarget", script.ID)
 	utils.Success(c, vo.ToScriptVO(script))
 }
 
 // GetScripts 获取脚本列表
 // @Summary 获取脚本列表
-// @Description 获取当前用户的所有脚本（内容字段为空）
+// @Description 获取共享脚本列表（内容字段为空）
 // @Tags 脚本管理
 // @Accept json
 // @Produce json
@@ -53,8 +54,7 @@ func (sc *ScriptController) CreateScript(c *gin.Context) {
 // @Success 200 {object} utils.Response{data=[]vo.ScriptVO}
 // @Router /scripts [get]
 func (sc *ScriptController) GetScripts(c *gin.Context) {
-	userID := c.GetString("userID")
-	scripts := sc.scriptService.GetScriptsByUserID(userID)
+	scripts := sc.scriptService.GetScripts()
 	vos := vo.ToScriptVOListFromModels(scripts)
 	for i := range vos {
 		vos[i].Content = "" // 列表不返回内容

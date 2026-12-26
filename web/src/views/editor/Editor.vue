@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isAdmin } from '@/access'
 import { ref, onMounted, computed, onUnmounted, nextTick, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
@@ -773,10 +774,10 @@ onUnmounted(() => {
                 <WrapText class="h-3 w-3" />
                 <span class="hidden sm:inline">{{ isWordWrap ? '换行' : '横滑' }}</span>
               </Button>
-              <Button variant="ghost" size="sm" class="h-6 text-xs gap-1 px-2" title="配置运行环境" @click="openRunConfig">
+              <Button variant="ghost" size="sm" class="h-6 text-xs gap-1 px-2" title="配置运行环境" v-if="isAdmin" @click="openRunConfig">
                 <SlidersHorizontal class="h-3 w-3" /> <span class="hidden sm:inline">配置</span>
               </Button>
-              <Button variant="ghost" size="sm" class="h-6 text-xs gap-1 px-2 text-primary hover:text-primary" @click="runScript">
+              <Button variant="ghost" size="sm" class="h-6 text-xs gap-1 px-2 text-primary hover:text-primary" v-if="isAdmin" @click="runScript">
                 <Play class="h-3 w-3 fill-primary" /> <span class="hidden sm:inline font-medium">运行</span>
               </Button>
             </template>
@@ -856,7 +857,7 @@ onUnmounted(() => {
                 </span>
               </div>
               <div class="flex items-center gap-0.5 sm:gap-1 shrink-0">
-                <Button variant="ghost" size="icon" class="h-6 w-6 text-gray-400 hover:text-white hover:bg-[#333] rounded shrink-0" title="配置运行环境" @click="openRunConfig">
+                <Button variant="ghost" size="icon" class="h-6 w-6 text-gray-400 hover:text-white hover:bg-[#333] rounded shrink-0" title="配置运行环境" v-if="isAdmin" @click="openRunConfig">
                   <SlidersHorizontal class="h-3.5 w-3.5" />
                 </Button>
                 <Button variant="ghost" size="icon" class="h-6 w-6 text-gray-400 hover:text-white hover:bg-[#333] rounded shrink-0" title="重新运行" @click="restartTerminalExecution">

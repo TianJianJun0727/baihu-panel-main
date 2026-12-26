@@ -24,7 +24,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { withDemoGuard } from '@/utils/demo'
 
 const props = withDefaults(
   defineProps<{
@@ -39,9 +38,9 @@ const emit = defineEmits<{
   (e: 'update:count', count: number): void
 }>()
 
+const providers = ref<Array<{ type: string; name: string }>>([])
 const bindings = ref<UserSSOBinding[]>([])
 const loading = ref(false)
-const demoMode = ref(false)
 const copiedSub = ref<string | null>(null)
 
 function copySub(sub: string) {
@@ -63,11 +62,8 @@ const isUnbinding = ref(false)
 async function loadData() {
   loading.value = true
   try {
-    const [publicSite, list] = await Promise.all([
-      api.settings.getPublicSite(),
-      api.auth.getSSOBindings()
-    ])
-    demoMode.value = publicSite.demo_mode || false
+    const [site, list] = await Promise.all([api.settings.getPublicSite(true), api.auth.getSSOBindings()])
+    providers.value = site.sso?.providers || []
     bindings.value = list || []
     emit('update:count', bindings.value.length)
   } catch (e: any) {
@@ -82,7 +78,7 @@ function confirmUnbind(item: UserSSOBinding) {
   showUnbindDialog.value = true
 }
 
-const handleUnbind = withDemoGuard(async () => {
+const handleUnbind = async () => {
   if (!targetBinding.value) return
   isUnbinding.value = true
   try {
@@ -96,13 +92,13 @@ const handleUnbind = withDemoGuard(async () => {
   } finally {
     isUnbinding.value = false
   }
-}, '演示模式下禁止解除绑定')
+}
 
 // 发起当前账号的一键授权绑定
-const startAuthBind = withDemoGuard((type?: 'oidc' | 'oauth2') => {
+const startAuthBind = (type?: 'oidc' | 'oauth2') => {
   const channel = type || props.defaultChannel || 'oidc'
   window.location.href = api.auth.getSSOBindUrl(channel)
-}, '演示模式下禁止发起授权绑定')
+}
 
 // 检查回调 URL 参数以呈现提示
 function checkCallbackFeedback() {
@@ -141,14 +137,14 @@ onMounted(() => {
         <div class="flex items-center gap-2 flex-wrap">
           <div class="text-sm font-semibold flex items-center gap-2 text-foreground">
             <Link2 class="w-4 h-4 text-sky-500 shrink-0" />
-            <span>第三方身份与本地账号绑定列表</span>
+            <span>我的第三方登录</span>
           </div>
           <Badge variant="outline" class="text-[10px] px-1.5 py-0 font-normal">
             {{ bindings.length }} 条记录
           </Badge>
         </div>
         <p class="text-xs text-muted-foreground leading-relaxed pt-0.5">
-          维护本地用户与单点登录（OIDC / OAuth 2.0）的映射。仅在此列表中的第三方身份可登录对应本地系统账号。
+          绑定后可用第三方身份登录当前账号。
         </p>
       </div>
 
@@ -170,12 +166,13 @@ onMounted(() => {
           variant="outline"
           size="sm"
           class="h-8 text-xs gap-1.5 w-full sm:w-auto justify-center hover:bg-sky-500/10 hover:border-sky-500/30 text-foreground"
-          @click="() => startAuthBind(props.defaultChannel)"
-          :disabled="demoMode"
+          v-for="provider in providers" :key="provider.type"
+          @click="startAuthBind(provider.type === 'oauth2' ? 'oauth2' : 'oidc')"
+
           title="通过已启用的单点登录提供方授权并绑定至当前登录账号"
         >
           <Fingerprint class="w-3.5 h-3.5 text-sky-500 shrink-0" />
-          <span class="truncate">授权绑定当前账号</span>
+          <span class="truncate">绑定 {{ provider.name || provider.type }}</span>
         </Button>
       </div>
     </div>
@@ -204,7 +201,7 @@ onMounted(() => {
             <Link2 class="h-8 w-8 mx-auto mb-2 opacity-40 text-muted-foreground" />
             <div class="font-medium">暂无绑定的第三方身份</div>
             <p class="text-[11px] text-muted-foreground/70 mt-1">
-              请点击上方【授权绑定当前账号】将当前系统账号与第三方身份进行关联
+              暂无绑定，请选择已启用的登录服务。
             </p>
           </div>
           <div
@@ -260,7 +257,7 @@ onMounted(() => {
                 size="icon"
                 class="h-7 w-7 text-muted-foreground hover:text-destructive transition-colors"
                 @click="confirmUnbind(item)"
-                :disabled="demoMode"
+
                 title="解除该身份绑定"
               >
                 <Trash2 class="w-3.5 h-3.5" />
@@ -280,7 +277,7 @@ onMounted(() => {
           <Link2 class="h-7 w-7 mx-auto mb-2 opacity-40 text-muted-foreground" />
           <div class="font-medium">暂无绑定的第三方身份</div>
           <p class="text-[11px] text-muted-foreground/70 mt-1">
-            请点击上方【授权绑定当前账号】进行关联
+            暂无绑定，请选择已启用的登录服务。
           </p>
         </div>
         <div
@@ -317,7 +314,7 @@ onMounted(() => {
               size="sm"
               class="h-6 px-2 text-[11px] text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0 gap-1"
               @click="confirmUnbind(item)"
-              :disabled="demoMode"
+
             >
               <Trash2 class="w-3 h-3 text-destructive" />
               <span class="text-destructive font-medium">解绑</span>

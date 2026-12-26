@@ -53,12 +53,6 @@ RUN go env -w GOPROXY=https://goproxy.cn,direct && go mod download
 # Copy backend source
 COPY . .
 
-# Copy frontend dist (needed for embedding)
-COPY --from=frontend-builder /app/web/dist ./internal/static/dist
-
-# Generate Swagger
-RUN go run github.com/swaggo/swag/cmd/swag@latest init -g main.go -o ./openapi_docs
-
 # Build Go binary
 RUN chmod +x build/build-go.sh && \
     ./build/build-go.sh server "${TARGETOS}" "${TARGETARCH}" /app/baihu

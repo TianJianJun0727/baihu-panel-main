@@ -1,3 +1,4 @@
+import { isAdmin } from '@/access'
 import { onMounted, onUnmounted } from 'vue';
 import { eventBus, type WSMessage } from '../utils/event-bus';
 
@@ -25,6 +26,7 @@ export function useEventBus(eventType: string | string[] | null, handler: (paylo
 
     onMounted(() => {
         // 确保驱动已初始化 (单例内部会处理多次调用)
+        if (!isAdmin.value) return
         eventBus.init();
         unsubscribe = eventBus.subscribe(handleMessage);
     });

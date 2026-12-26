@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"strings"
+	"sync"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -184,3 +185,50 @@ func (us *UserService) UpdateOTP(userID string, secret string, enabled bool) err
 		"otp_enabled": enabled,
 	}).Error
 }
+
+// SaveAccount 管理员只能维护其他成员，保留自己的管理入口。
+func (us *UserService) SaveAccount(actor, id, username, role, password string, disabled bool) (string, error) {
+	if id == actor || actor == "" {
+		return "", fmt.Errorf("不能修改自己的权限，请在安全设置中修改密码")
+	}
+	if role != constant.AdminRole && role != constant.OperatorRole && role != constant.ViewerRole {
+		return "", fmt.Errorf("角色无效")
+	}
+	var hash string
+	updates := map[string]interface{}{"role": role, "disabled": disabled, "token_version": gorm.Expr("token_version + 1")}
+	if id == "" || password != "" {
+		if len(password) < 8 || len(password) > 72 || strings.TrimSpace(password) == "" {
+			return "", fmt.Errorf("密码长度应为 8 到 72 字节")
+		}
+		var err error
+		hash, err = us.hashPassword(password)
+		if err != nil {
+			return "", fmt.Errorf("密码设置失败")
+		}
+		updates["password"] = hash
+	}
+	accountMu.Lock()
+	defer accountMu.Unlock()
+	var count int64
+	if database.DB.Model(&models.User{}).Where("id = ? AND role = ? AND disabled = ?", actor, constant.AdminRole, false).Count(&count).Error != nil || count != 1 {
+		return "", fmt.Errorf("管理员会话已失效")
+	}
+	if id == "" {
+		username = strings.TrimSpace(username)
+		if username == "" || len(username) > 100 {
+			return "", fmt.Errorf("请输入有效用户名")
+		}
+		u := models.User{ID: utils.GenerateID(), Username: username, Password: hash, Role: role, Disabled: disabled, TokenVersion: 1}
+		if err := database.DB.Create(&u).Error; err != nil {
+			return "", fmt.Errorf("创建失败，请检查用户名是否已存在")
+		}
+		return u.ID, nil
+	}
+	res := database.DB.Model(&models.User{}).Where("id = ?", id).Updates(updates)
+	if res.Error != nil || res.RowsAffected != 1 {
+		return "", fmt.Errorf("账号不存在或更新失败")
+	}
+	return id, nil
+}
+
+var accountMu sync.Mutex

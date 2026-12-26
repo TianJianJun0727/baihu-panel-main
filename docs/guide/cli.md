@@ -13,7 +13,6 @@
 | [`baihu reposync`](#baihu-reposync) | 远程 Git 仓库及文件流同步、规则过滤与任务提取 | 脚本自动化同步、仓库定时拉取 |
 | [`baihu resetpwd`](#baihu-resetpwd) | 交互式或命令行快速重置管理员密码 | 管理员密码遗忘应急找回 |
 | [`baihu restore`](#baihu-restore) | 从本地 `.zip` 备份包全量恢复数据库与配置 | 系统迁移、灾难恢复 |
-| [`baihu webui`](#baihu-webui) | 管理、切换、重置第三方 WebUI 前端包 | 自定义主题包管理、界面回退 |
 | [`baihu depinstall`](#baihu-depinstall) | 智能分析执行日志并自动安装缺失的依赖包 | 脚本依赖报错快速排查与自动补齐 |
 | [`baihu builtininstall`](#baihu-builtininstall) | 为所有 Python / Node.js 运行时安装面板原生 SDK | 新增多版本解释器后一键注入 SDK |
 | [`baihu completion`](#baihu-completion) | 生成 PowerShell / Bash / Zsh 的 Tab 自动补全脚本 | 提升终端交互与命令敲击体验 |
@@ -76,7 +75,7 @@ baihu task list
 # 按关键词筛选包含 "签到" 的任务
 baihu task list -name "签到"
 
-# 仅筛选仓库同步类任务 (repo)，每页展示 50 条
+# 仅筛选脚本订阅类任务 (repo)，每页展示 50 条
 baihu task list -type repo -size 50
 
 # 查看第 2 页，每页 10 条
@@ -91,7 +90,7 @@ baihu task run a1b2c3d4e5
 # 按任务名称模糊匹配触发
 baihu task run "每日签到"
 
-# 一键触发仓库同步任务
+# 一键触发脚本订阅
 baihu task run repo
 ```
 
@@ -100,7 +99,7 @@ baihu task run repo
 # 启用某个任务
 baihu task enable a1b2c3d4e5
 
-# 禁用仓库同步任务
+# 禁用脚本订阅
 baihu task disable repo
 ```
 
@@ -368,42 +367,6 @@ docker exec -it baihu baihu restore /app/data/backup_20260817.zip
 ```
 > [!WARNING]
 > 恢复操作会覆盖现有的所有数据库表结构与配置数据，请在操作前确认备份文件的有效性。
-
----
-
-## `baihu webui`
-
-白虎面板支持插件化替换前端 Web 界面。通过 `baihu webui` 子命令可以在终端轻松管理和切换不同的前端包。
-
-### 支持子命令
-- `list`：列出当前已安装的所有 WebUI 资源包及其激活状态；
-- `set <name>`：切换并激活指定的 WebUI 前端；
-- `reset`：一键回退到系统内置的官方默认 WebUI；
-- `delete <name>`：从系统中删除指定的前端包。
-
-### 场景与 Demo 示例
-
-```bash
-# 1. 查看当前安装的前端包列表
-baihu webui list
-
-# 输出示例:
-# ====================================================================================================
-# 名称                 | 版本         | 作者            | 状态       | 描述
-# ----------------------------------------------------------------------------------------------------
-# default              | 1.0.0        | Official        | 使用中     | 系统内置官方默认前端
-# dark-cyberpunk       | 1.2.0        | Developer       | -          | 赛博朋克深色高对比度主题
-# ====================================================================================================
-
-# 2. 切换激活第三方前端主题
-baihu webui set dark-cyberpunk
-
-# 3. 出现显示异常时，一键回退至官方默认前端
-baihu webui reset
-
-# 4. 删除不需要的旧前端包
-baihu webui delete dark-cyberpunk
-```
 
 ---
 

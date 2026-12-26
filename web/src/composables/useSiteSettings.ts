@@ -1,3 +1,4 @@
+import { isAdmin } from '@/access'
 import { ref } from 'vue'
 import { api, type SiteSettings } from '@/api'
 
@@ -19,7 +20,7 @@ function loadFromCache(): SiteSettings | null {
 // 保存到 localStorage
 function saveToCache(settings: SiteSettings) {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(settings))
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ title: settings.title, icon: settings.icon, page_size: settings.page_size }))
   } catch {
     // 忽略存储错误
   }
@@ -68,7 +69,9 @@ export function useSiteSettings() {
   async function loadSettings() {
     if (loaded) return
     try {
-      const res = await api.settings.getSite()
+      const res = isAdmin.value ? await api.settings.getSite() : {
+        page_size: '10', cookie_days: '7', ...await api.settings.getPublicSite()
+      }
       siteSettings.value = res
       saveToCache(res) // 保存到缓存
       document.title = res.title || '白虎面板'

@@ -44,7 +44,7 @@ func ParseToken(tokenString string, secret string) (string, string, int, error) 
 		return "", "", 0, err
 	}
 
-	if claims, ok := token.Claims.(*Claims); ok && token.Valid {
+	if claims, ok := token.Claims.(*Claims); ok && token.Valid && claims.Subject == "" {
 		return claims.UserID, claims.Username, claims.TokenVersion, nil
 	}
 
@@ -53,17 +53,18 @@ func ParseToken(tokenString string, secret string) (string, string, int, error) 
 
 // OtpPendingClaims 用于两步验证第一阶段和第二阶段之间传递的临时状态
 type OtpPendingClaims struct {
-	UserID string `json:"user_id"`
+	SessionVersion int    `json:"session_version"`
+	UserID         string `json:"user_id"`
 	jwt.RegisteredClaims
 }
 
 // GenerateOtpPendingToken 生成有效期为 5 分钟的临时登录 Token
-func GenerateOtpPendingToken(userID string, secret string) (string, error) {
+func GenerateOtpPendingToken(userID string, version int, secret string) (string, error) {
 	claims := OtpPendingClaims{
-		UserID: userID,
+		UserID: userID, SessionVersion: version,
 		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(5 * time.Minute)),
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
+			Subject: "otp-pending", ExpiresAt: jwt.NewNumericDate(time.Now().Add(5 * time.Minute)),
+			IssuedAt: jwt.NewNumericDate(time.Now()),
 		},
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
@@ -71,7 +72,7 @@ func GenerateOtpPendingToken(userID string, secret string) (string, error) {
 }
 
 // ParseOtpPendingToken 解析临时登录 Token 并提取 UserID
-func ParseOtpPendingToken(tokenString string, secret string) (string, error) {
+func ParseOtpPendingToken(tokenString string, secret string) (*OtpPendingClaims, error) {
 	token, err := jwt.ParseWithClaims(tokenString, &OtpPendingClaims{}, func(token *jwt.Token) (any, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, errors.New("unexpected signing method")
@@ -79,10 +80,10 @@ func ParseOtpPendingToken(tokenString string, secret string) (string, error) {
 		return []byte(secret), nil
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if claims, ok := token.Claims.(*OtpPendingClaims); ok && token.Valid {
-		return claims.UserID, nil
+	if claims, ok := token.Claims.(*OtpPendingClaims); ok && token.Valid && claims.Subject == "otp-pending" {
+		return claims, nil
 	}
-	return "", errors.New("invalid otp pending token")
+	return nil, errors.New("invalid otp pending token")
 }

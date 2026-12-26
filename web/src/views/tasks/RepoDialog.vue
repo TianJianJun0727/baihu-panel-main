@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isAdmin } from '@/access'
 import { ref, computed, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
@@ -264,7 +265,7 @@ watch(() => props.open, async (val: boolean) => {
       }))
     }
     
-    // 仓库任务暂时仅支持本地执行
+    // 脚本订阅暂时仅支持本地执行
     await loadRepoTasks()
     // 加载通知配置
     await notificationConfigRef.value?.loadConfig(props.isEdit ? props.task?.id : undefined)
@@ -364,7 +365,7 @@ async function save() {
 
       const res = await api.tasks.batchUpdate(payload)
 
-      // 如果配置了通知渠道，遍历为所有被更新的仓库任务批量保存通知绑定设置
+      // 如果配置了通知渠道，遍历为所有被更新的脚本订阅批量保存通知绑定设置
       const targetIds = payload.ids || res.updated_ids || []
       if (targetIds.length > 0 && notificationConfigRef.value) {
         for (const id of targetIds) {
@@ -398,7 +399,7 @@ async function save() {
         <DialogHeader class="px-5 sm:px-6 pr-20 pt-6 pb-2 shrink-0">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-2">
             <DialogTitle class="text-xl font-bold whitespace-nowrap">
-              {{ isBatch ? '批量修改仓库配置与环境' : (isEdit ? '编辑仓库同步' : '新建仓库同步') }}
+              {{ isBatch ? '批量修改仓库配置与环境' : (isEdit ? '编辑订阅' : '新建订阅') }}
             </DialogTitle>
             <div v-if="!isBatch" class="flex flex-wrap items-center justify-end self-end sm:self-auto gap-2 -mr-14 sm:mr-4">
               <Button v-if="isEdit" variant="outline" size="sm" @click="exportBaihuCommand" title="复制导出 baihu 指令" class="h-8 gap-1.5 bg-primary/5 hover:bg-primary/10 border-primary/20 hover:border-primary/40 text-primary px-3">
@@ -491,11 +492,11 @@ async function save() {
                 <template v-if="!isBatch">
                   <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
                     <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-bold">任务名称</Label>
-                    <Input v-model="form.name" placeholder="输入同步任务名称" class="sm:col-span-3 h-9 bg-muted/30 border-muted-foreground/20 focus:bg-background transition-all" />
+                    <Input v-model="form.name" placeholder="输入订阅名称" class="sm:col-span-3 h-9 bg-muted/30 border-muted-foreground/20 focus:bg-background transition-all" />
                   </div>
                   <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
                     <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-bold">任务备注</Label>
-                    <Input v-model="form.remark" placeholder="输入同步任务备注" class="sm:col-span-3 h-9 bg-muted/30 border-muted-foreground/20 focus:bg-background transition-all" />
+                    <Input v-model="form.remark" placeholder="输入订阅备注" class="sm:col-span-3 h-9 bg-muted/30 border-muted-foreground/20 focus:bg-background transition-all" />
                   </div>
                 </template>
 
@@ -728,7 +729,7 @@ async function save() {
             </section>
 
             <!-- 通知配置 -->
-            <TaskNotificationConfig ref="notificationConfigRef" :task-id="isEdit ? task?.id : undefined" />
+            <TaskNotificationConfig v-if="isAdmin" ref="notificationConfigRef" :task-id="isEdit ? task?.id : undefined" />
           </div>
         </ScrollArea>
 

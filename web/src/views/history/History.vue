@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isAdmin } from '@/access'
 import { ref, onMounted, computed, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { TASK_STATUS, TASK_TYPE, TASK_TYPE_CONFIG, TASK_STATUS_TEXT, TASK_EVENTS } from '@/constants'
@@ -393,7 +394,7 @@ async function handleDeleteLog() {
 }
 
 function getTaskTypeTitle(type: string) {
-  if (type === TASK_TYPE.REPO) return '仓库同步'
+  if (type === TASK_TYPE.REPO) return '脚本订阅'
   return '脚本任务'
 }
 
@@ -466,7 +467,7 @@ watch(() => route.query, (newQuery) => {
         <Button variant="outline" size="icon" class="h-9 w-9 shrink-0" @click="loadLogs" title="刷新" :disabled="isRefreshing">
           <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': isRefreshing }" />
         </Button>
-        <Button variant="outline"
+        <Button v-if="isAdmin" variant="outline"
           class="h-9 px-4 shrink-0 text-sm text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/20"
           @click="showClearDialog = true">
           <Trash2 class="h-4 w-4 sm:mr-2" /> <span class="hidden sm:inline" style="padding-left: 2px;">清空日志</span>
@@ -521,7 +522,7 @@ watch(() => route.query, (newQuery) => {
               <span class="w-14 text-right shrink-0 text-muted-foreground text-xs whitespace-nowrap">{{ formatDuration(log.duration)
                 }}</span>
               <span class="w-7 shrink-0 flex justify-center opacity-100">
-                <Button variant="ghost" size="icon"
+                <Button v-if="isAdmin" variant="ghost" size="icon"
                   class="h-6 w-6 text-muted-foreground hover:text-destructive shrink-0"
                   @click.stop="confirmDeleteLog(log.id)" title="删除该日志">
                   <Trash2 class="h-3.5 w-3.5" />
@@ -537,7 +538,7 @@ watch(() => route.query, (newQuery) => {
                 <Terminal v-else class="h-4 w-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.NORMAL]?.color" />
               </span>
               <span class="w-36 shrink-0 font-medium truncate text-sm" :class="{ 'text-muted-foreground': log.task_deleted }">{{ log.task_name }}</span>
-              <code class="flex-1 min-w-0 text-muted-foreground truncate text-xs bg-muted/40 px-2 py-1 rounded">
+              <code v-if="log.command" class="flex-1 min-w-0 text-muted-foreground truncate text-xs bg-muted/40 px-2 py-1 rounded">
                 <TextOverflow :text="log.command" title="执行命令" disable-dialog />
               </code>
               <span class="w-16 text-right shrink-0 text-muted-foreground text-xs">{{ formatDuration(log.duration)
@@ -545,7 +546,7 @@ watch(() => route.query, (newQuery) => {
               <span v-if="!selectedLog" class="w-40 text-right shrink-0 text-muted-foreground text-xs hidden md:block"
                     :title="log.start_time || log.created_at">{{ formatDateTime(log.start_time || log.created_at) }}</span>
               <span class="w-10 shrink-0 flex justify-center opacity-100">
-                <Button variant="ghost" size="icon"
+                <Button v-if="isAdmin" variant="ghost" size="icon"
                   class="h-6 w-6 text-muted-foreground hover:text-destructive shrink-0"
                   @click.stop="confirmDeleteLog(log.id)" title="删除该日志">
                   <Trash2 class="h-3.5 w-3.5" />

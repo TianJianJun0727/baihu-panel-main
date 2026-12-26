@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { canVisit, canEdit } from '@/access'
 import { checkAuth } from '@/api'
 
 // 获取 base URL（从后端注入的全局变量）
@@ -44,10 +45,10 @@ const router = createRouter({
       meta: { requiresAuth: true },
       children: [
         { path: '', name: 'dashboard', component: () => import('@/views/dashboard/Dashboard.vue') },
-        { path: 'tasks', name: 'tasks', component: () => import('@/views/tasks/Tasks.vue') },
+        { path: 'tasks', name: 'tasks', component: () => canEdit.value ? import('@/views/tasks/Tasks.vue') : import('@/views/tasks/ReadOnlyTasks.vue') },
         { path: 'editor', name: 'editor', component: () => import('@/views/editor/Editor.vue') },
         { path: 'environments', name: 'environments', component: () => import('@/views/environments/Environments.vue') },
-        { path: 'tags', name: 'tags', component: () => import('@/views/tags/Tags.vue') },
+        { path: 'tags', redirect: '/tasks?tab=tags' },
         { path: 'dependencies', name: 'dependencies', component: () => import('@/views/dependencies/Dependencies.vue') },
         { path: 'languages', name: 'languages', component: () => import('@/views/languages/Languages.vue') },
         { path: 'history', name: 'history', component: () => import('@/views/history/History.vue') },
@@ -79,6 +80,7 @@ router.beforeEach(async (to, _from, next) => {
   // 检查是否需要认证
   if (to.matched.some(record => record.meta.requiresAuth)) {
     if (isAuthenticated) {
+      if (!canVisit(to.path.replace(/\/$/, ''))) return next('/tasks')
       next()
     } else {
       next('/login')

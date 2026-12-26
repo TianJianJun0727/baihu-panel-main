@@ -70,7 +70,7 @@ function blurActive() {
         <PopoverTrigger as-child>
           <div class="flex items-center gap-2 cursor-pointer group w-fit">
             <h2 class="text-xl sm:text-2xl font-bold tracking-tight">
-              {{ filterType === TASK_TYPE.REPO ? '仓库同步' : '任务管理' }}
+              {{ filterType === TASK_TYPE.REPO ? '脚本订阅' : '任务管理' }}
             </h2>
             <div class="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-muted/50 group-hover:bg-primary/10 transition-colors border border-transparent group-hover:border-primary/20">
               <span class="text-[10px] font-bold text-muted-foreground group-hover:text-primary uppercase tracking-wider">视图</span>
@@ -137,6 +137,7 @@ function blurActive() {
 
     <!-- 右侧操作与筛选 -->
     <div class="flex flex-row items-center flex-wrap gap-2 w-full xl:w-auto xl:ml-auto xl:justify-end">
+      <RouterLink to="/tasks?tab=tags" class="inline-flex items-center text-xs gap-1 text-muted-foreground hover:text-primary"><Tag class="size-4" />标签管理</RouterLink>
       <!-- 搜索与标签 -->
       <div class="flex flex-row items-center gap-2 w-full sm:flex-1 xl:flex-none xl:w-auto text-sm">
         <div class="relative flex-1 xl:flex-none xl:w-[240px] group">
@@ -192,8 +193,8 @@ function blurActive() {
             <DropdownMenuItem class="cursor-pointer gap-2.5 py-2" @select="(e: Event) => { e.preventDefault(); blurActive(); $emit('openCreateRepo'); }">
               <GitBranch class="h-4 w-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.REPO]?.color" />
               <div class="flex flex-col min-w-0">
-                <span class="font-medium text-sm leading-none mb-1 whitespace-nowrap">添加仓库同步</span>
-                <span class="text-[11px] text-muted-foreground leading-none whitespace-nowrap">自动同步 Git / 远程代码仓库</span>
+                <span class="font-medium text-sm leading-none mb-1 whitespace-nowrap">新建订阅</span>
+                <span class="text-[11px] text-muted-foreground leading-none whitespace-nowrap">从 Git 仓库或文件链接更新脚本</span>
               </div>
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -207,7 +208,7 @@ function blurActive() {
                 <Layers v-if="filterType === 'all'" class="w-4 h-4 shrink-0" :class="TASK_TYPE_CONFIG['all']?.color" />
                 <Terminal v-else-if="filterType === TASK_TYPE.NORMAL" class="w-4 h-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.NORMAL]?.color" />
                 <GitBranch v-else-if="filterType === TASK_TYPE.REPO" class="w-4 h-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.REPO]?.color" />
-                <span class="truncate whitespace-nowrap">{{ filterType === 'all' ? '全部类型' : filterType === TASK_TYPE.REPO ? '仓库同步' : '脚本任务' }}</span>
+                <span class="truncate whitespace-nowrap">{{ filterType === 'all' ? '全部类型' : filterType === TASK_TYPE.REPO ? '脚本订阅' : '脚本任务' }}</span>
               </div>
             </SelectValue>
           </SelectTrigger>
@@ -227,7 +228,7 @@ function blurActive() {
             <SelectItem :value="TASK_TYPE.REPO" class="py-1.5 pl-2.5 pr-8 text-sm">
               <div class="flex items-center gap-2 whitespace-nowrap">
                 <GitBranch class="w-4 h-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.REPO]?.color" />
-                <span>仓库同步</span>
+                <span>脚本订阅</span>
               </div>
             </SelectItem>
           </SelectContent>

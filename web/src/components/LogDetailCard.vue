@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isAdmin, canEdit } from '@/access'
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { 
   X, Trash2, Maximize2, Ban, Search, XCircle, Copy, Check
@@ -123,7 +124,7 @@ async function handleCopyLog() {
           <StatusBadge v-if="variant === 'simple'" :status="log.status" />
 
           <!-- 详情模式下的停止按钮 (始终在第一行进入) -->
-          <Button v-if="log.status === TASK_STATUS.RUNNING && variant === 'full'" variant="destructive" size="sm"
+          <Button v-if="canEdit && log.status === TASK_STATUS.RUNNING && variant === 'full'" variant="destructive" size="sm"
             class="h-5 px-1.5 text-[9px] shrink-0 rounded-sm" :disabled="isStopping" @click="$emit('stop')">
             {{ isStopping ? '停止中' : '停止任务' }}
           </Button>
@@ -131,7 +132,7 @@ async function handleCopyLog() {
 
         <div class="flex items-center gap-1.5 shrink-0">
           <!-- 极简模式桌面端显示的停止按钮 -->
-          <Button v-if="log.status === TASK_STATUS.RUNNING && variant === 'simple'" variant="destructive" size="sm"
+          <Button v-if="canEdit && log.status === TASK_STATUS.RUNNING && variant === 'simple'" variant="destructive" size="sm"
             class="h-5 px-1.5 text-[9px] rounded-sm hidden sm:flex" :disabled="isStopping" @click="$emit('stop')">
             {{ isStopping ? '停止中' : '停止任务' }}
           </Button>
@@ -142,7 +143,7 @@ async function handleCopyLog() {
               <Maximize2 class="h-3.5 w-3.5" />
             </Button>
 
-            <Button variant="ghost" size="icon" class="h-6 w-6 text-muted-foreground hover:text-destructive"
+            <Button v-if="isAdmin" variant="ghost" size="icon" class="h-6 w-6 text-muted-foreground hover:text-destructive"
               title="删除该日志" @click="$emit('delete', log.id)">
               <Trash2 class="h-3.5 w-3.5" />
             </Button>
@@ -159,7 +160,7 @@ async function handleCopyLog() {
         class="flex items-center gap-2 px-4 pb-3 sm:hidden border-t pt-2 mt-0.5 border-dashed border-muted-foreground/10">
         
         <!-- 极简模式移动端停止按钮 -->
-        <Button v-if="log.status === TASK_STATUS.RUNNING" variant="destructive" size="sm"
+        <Button v-if="canEdit && log.status === TASK_STATUS.RUNNING" variant="destructive" size="sm"
           class="h-6 px-2 text-[10px] gap-1 flex-1 max-w-[100px] rounded-sm" :disabled="isStopping" @click="$emit('stop')">
           <Ban class="h-3 w-3" />
           {{ isStopping ? '停止中' : '停止' }}

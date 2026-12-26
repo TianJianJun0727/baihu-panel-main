@@ -70,20 +70,6 @@ var Commands = []CommandSpec{
 		ConfirmPrompt: "启动 server 命令将常驻占用终端并开始监听服务端口，按 Ctrl+C 可停止。是否确认启动?",
 	},
 	{
-		Name:        "webui",
-		Description: "白虎面板前端 WebUI 资源包的管理、激活与回退",
-		SubCommands: map[string]string{
-			"list":   "列出当前安装的所有前端资源包",
-			"set":    "设置激活指定的 WebUI",
-			"reset":  "一键回退到系统默认的内置 WebUI",
-			"delete": "删除指定的 WebUI 资源包",
-		},
-		SubPrompts: map[string]string{
-			"set":    "要激活的 WebUI 标识名称 (输入 b 返回):",
-			"delete": "要删除的 WebUI 标识名称 (输入 b 返回):",
-		},
-	},
-	{
 		Name:        "dropcache",
 		Description: "释放指定目录或文件的只读 Page Cache 缓存",
 		ArgPrompt:   "要释放 PageCache 的目录或文件路径:",
@@ -113,10 +99,6 @@ var Commands = []CommandSpec{
 		Name:        "completion",
 		Description: "生成当前 Shell (PowerShell/Bash/Zsh) 的 Tab 自动补全脚本",
 		Args:        []string{"powershell", "pwsh", "bash", "zsh"},
-	},
-	{
-		Name:        "tui",
-		Description: "启动白虎面板交互式终端管理控制台 (TUI)",
 	},
 	{
 		Name:        "version",

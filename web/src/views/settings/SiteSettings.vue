@@ -40,16 +40,9 @@ import {
 } from '@/components/ui/alert-dialog'
 import { useRegisterSettingSection, useFieldDiff } from './composables/useSettingsTracker'
 import ModifiedBadge from './components/ModifiedBadge.vue'
-import { withDemoGuard } from '@/utils/demo'
 
-const { refreshSettings, siteSettings } = useSiteSettings()
+const { refreshSettings } = useSiteSettings()
 
-const isDemoMode = computed(() => {
-  return form.value.demo_mode === 'true' ||
-    (form.value as any).demo_mode === true ||
-    siteSettings.value?.demo_mode === 'true' ||
-    (siteSettings.value as any)?.demo_mode === true
-})
 
 const initialForm = ref<SiteSettings | null>(null)
 
@@ -109,7 +102,6 @@ async function loadSettings() {
       cache_trim_spec: res.cache_trim_spec || '@every 5m',
       task_finished_trim: res.task_finished_trim === undefined ? true : (res.task_finished_trim === true || (res as any).task_finished_trim === 'true'),
       openapi_enabled: res.openapi_enabled === true || (res as any).openapi_enabled === 'true',
-      demo_mode: res.demo_mode
     }
     initialForm.value = JSON.parse(JSON.stringify(form.value))
   } catch { }
@@ -169,7 +161,7 @@ async function saveSettings() {
   }
 }
 
-const generateOpenapiToken = withDemoGuard(async () => {
+const generateOpenapiToken = async () => {
   try {
     const res = await api.settings.generateOpenapiToken()
     form.value.openapi_token = res.token
@@ -182,9 +174,9 @@ const generateOpenapiToken = withDemoGuard(async () => {
   } catch {
     toast.error('生成 Token 失败')
   }
-}, '演示模式下禁止生成 OpenAPI Token')
+}
 
-const copyOpenapiToken = withDemoGuard(async () => {
+const copyOpenapiToken = async () => {
   if (!form.value.openapi_token) return
   const success = await copyTextToClipboard(form.value.openapi_token)
   if (success) {
@@ -192,14 +184,14 @@ const copyOpenapiToken = withDemoGuard(async () => {
   } else {
     toast.error('复制失败，请手动复制')
   }
-}, '演示模式下禁止操作 OpenAPI Token')
+}
 
 function openSwaggerDocs() {
   window.open('https://engigu.github.io/baihu-panel/guide/api.html', '_blank')
 }
 
 
-const handleTrimCache = withDemoGuard(async () => {
+const handleTrimCache = async () => {
   trimming.value = true
   try {
     const res = await api.settings.trimCache()
@@ -209,7 +201,7 @@ const handleTrimCache = withDemoGuard(async () => {
   } finally {
     trimming.value = false
   }
-}, '演示模式下禁止清理缓存')
+}
 
 onMounted(loadSettings)
 </script>
@@ -304,14 +296,7 @@ onMounted(loadSettings)
                     <Code2 class="w-4 h-4 text-sky-500 shrink-0" />
                     <span class="whitespace-nowrap font-bold">OpenAPI 接口与集成</span>
                   </CardTitle>
-                  <Badge
-                    v-if="isDemoMode"
-                    variant="destructive"
-                    class="text-[10px] px-1.5 py-0 font-normal shrink-0"
-                  >
-                    演示模式禁用
-                  </Badge>
-                  <Badge v-else variant="secondary" class="font-normal text-[10px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20 shrink-0">
+                  <Badge variant="secondary" class="font-normal text-[10px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20 shrink-0">
                     推荐接入
                   </Badge>
                 </div>
@@ -325,7 +310,7 @@ onMounted(loadSettings)
                   :original-value="getOriginal('openapi_enabled')"
                   @reset="resetField('openapi_enabled')"
                 />
-                <Switch v-model="form.openapi_enabled" id="openapi-enabled" :disabled="isDemoMode" />
+                <Switch v-model="form.openapi_enabled" id="openapi-enabled" />
                 <Label for="openapi-enabled" class="text-xs cursor-pointer select-none">
                   {{ form.openapi_enabled ? '已开启' : '开启' }}
                 </Label>
@@ -333,11 +318,7 @@ onMounted(loadSettings)
             </div>
           </CardHeader>
           <CardContent class="space-y-3.5 px-4 sm:px-6">
-            <!-- 演示模式警示条 -->
-            <div v-if="isDemoMode" class="flex items-center gap-2 p-2.5 rounded-xl bg-destructive/10 text-destructive text-xs">
-              <AlertTriangle class="h-4 w-4 shrink-0" />
-              <span>演示模式下已锁定 OpenAPI 接口服务与访问凭据。</span>
-            </div>
+
 
             <!-- 调用规范看板：将散乱请求头说明与 API 文档链接一体化融合 -->
             <div class="p-2.5 rounded-xl border bg-muted/30 border-border/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
@@ -384,22 +365,22 @@ onMounted(loadSettings)
                 <div class="flex items-center space-x-2">
                   <Input
                     v-model="form.openapi_token"
-                    :placeholder="isDemoMode ? '演示模式下已锁定访问凭据' : '点击右侧按钮生成 32 位 Token'"
+                    :placeholder="'点击右侧按钮生成 32 位 Token'"
                     class="text-xs sm:text-sm h-9 flex-1 min-w-0"
                     :class="[
                       diffClass('openapi_token'),
-                      form.openapi_token ? 'font-mono' : 'demo-placeholder-text placeholder:text-muted-foreground/70'
+                      form.openapi_token ? 'font-mono' : 'token-placeholder-text placeholder:text-muted-foreground/70'
                     ]"
-                    :disabled="isDemoMode || !form.openapi_enabled"
+                    :disabled="!form.openapi_enabled"
                   />
                   <Button
                     type="button"
                     variant="outline"
                     size="icon"
                     class="h-9 w-9 shrink-0 shadow-xs"
-                    @click="isDemoMode ? toast.error('演示模式下禁止生成 OpenAPI Token') : (showOpenapiConfirmDialog = true)"
-                    :title="isDemoMode ? '演示模式禁用' : '随机生成全新 Token'"
-                    :disabled="isDemoMode || !form.openapi_enabled"
+                    @click="(showOpenapiConfirmDialog = true)"
+                    :title="'随机生成全新 Token'"
+                    :disabled="!form.openapi_enabled"
                   >
                     <RefreshCw class="w-4 h-4" />
                   </Button>
@@ -409,8 +390,8 @@ onMounted(loadSettings)
                     size="icon"
                     class="h-9 w-9 shrink-0 shadow-xs"
                     @click="copyOpenapiToken"
-                    :title="isDemoMode ? '演示模式禁用' : '复制 Token'"
-                    :disabled="isDemoMode || !form.openapi_token || !form.openapi_enabled"
+                    :title="'复制 Token'"
+                    :disabled="!form.openapi_token || !form.openapi_enabled"
                   >
                     <Copy class="w-4 h-4" />
                   </Button>
@@ -437,7 +418,7 @@ onMounted(loadSettings)
                   type="date"
                   class="w-full dark:[color-scheme:dark] h-9 text-xs sm:text-sm"
                   :class="diffClass('openapi_token_expire')"
-                  :disabled="isDemoMode || !form.openapi_enabled"
+                  :disabled="!form.openapi_enabled"
                 />
               </div>
             </div>
@@ -663,13 +644,6 @@ onMounted(loadSettings)
               <CardTitle class="flex items-center gap-2 text-sm sm:text-base font-semibold min-w-0">
                 <Cpu class="w-4 h-4 text-emerald-500 shrink-0" />
                 <span class="whitespace-nowrap">容器内存与缓存优化</span>
-                <Badge
-                  v-if="isDemoMode"
-                  variant="destructive"
-                  class="text-[10px] px-1.5 py-0 font-normal shrink-0"
-                >
-                  演示模式禁用
-                </Badge>
               </CardTitle>
               <div class="flex items-center gap-2 shrink-0">
                 <ModifiedBadge
@@ -677,7 +651,7 @@ onMounted(loadSettings)
                   :original-value="getOriginal('cache_trim_enabled')"
                   @reset="resetField('cache_trim_enabled')"
                 />
-                <Switch v-model="form.cache_trim_enabled" id="cache-trim-enabled" :disabled="isDemoMode" />
+                <Switch v-model="form.cache_trim_enabled" id="cache-trim-enabled" />
                 <Label for="cache-trim-enabled" class="text-xs cursor-pointer select-none">开启自适应</Label>
               </div>
             </div>
@@ -686,11 +660,7 @@ onMounted(loadSettings)
             </CardDescription>
           </CardHeader>
           <CardContent class="space-y-4 px-4 sm:px-6">
-            <!-- 演示模式警示条 -->
-            <div v-if="isDemoMode" class="flex items-center gap-2 p-2.5 rounded-xl bg-destructive/10 text-destructive text-xs">
-              <AlertTriangle class="h-4 w-4 shrink-0" />
-              <span>演示模式下已锁定容器内存水位与文件缓存配置修改。</span>
-            </div>
+
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <!-- 警戒水位线 -->
@@ -711,7 +681,7 @@ onMounted(loadSettings)
                     :class="diffClass('mem_watermark_rate')"
                     min="10"
                     max="99"
-                    :disabled="isDemoMode || !form.cache_trim_enabled"
+                    :disabled="!form.cache_trim_enabled"
                   />
                   <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">%</span>
                 </div>
@@ -735,7 +705,7 @@ onMounted(loadSettings)
                     class="h-9 pr-10 text-sm"
                     :class="diffClass('cache_max_mb')"
                     min="10"
-                    :disabled="isDemoMode || !form.cache_trim_enabled"
+                    :disabled="!form.cache_trim_enabled"
                   />
                   <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">MB</span>
                 </div>
@@ -761,7 +731,7 @@ onMounted(loadSettings)
                     :original-value="getOriginal('task_finished_trim')"
                     @reset="resetField('task_finished_trim')"
                   />
-                  <Switch v-model="form.task_finished_trim" id="task-finished-trim" :disabled="isDemoMode || !form.cache_trim_enabled" />
+                  <Switch v-model="form.task_finished_trim" id="task-finished-trim" :disabled="!form.cache_trim_enabled" />
                   <Label for="task-finished-trim" class="text-xs cursor-pointer select-none">自动</Label>
                 </div>
                 <Button
@@ -770,8 +740,8 @@ onMounted(loadSettings)
                   size="sm"
                   class="h-8 px-2.5 text-xs gap-1"
                   @click="handleTrimCache"
-                  :disabled="isDemoMode || trimming"
-                  :title="isDemoMode ? '演示模式下禁止清理缓存' : '立即清理'"
+                  :disabled="trimming"
+                  :title="'立即清理'"
                 >
                   <RefreshCw :class="['w-3 h-3', trimming ? 'animate-spin' : '']" />
                   {{ trimming ? '清理中...' : '立即清理' }}
@@ -827,8 +797,8 @@ onMounted(loadSettings)
   appearance: textfield !important;
 }
 
-:deep(.demo-placeholder-text),
-:deep(.demo-placeholder-text::placeholder) {
+:deep(.token-placeholder-text),
+:deep(.token-placeholder-text::placeholder) {
   font-family: var(--font-main) !important;
   font-size: 11.5px !important;
   font-weight: 400 !important;

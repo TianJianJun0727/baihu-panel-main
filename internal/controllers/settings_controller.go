@@ -2,12 +2,10 @@ package controllers
 
 import (
 	"path/filepath"
-	"runtime"
 	"strconv"
 
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -24,7 +22,6 @@ import (
 	"github.com/engigu/baihu-panel/internal/utils"
 
 	"github.com/gin-gonic/gin"
-	"github.com/shirou/gopsutil/v3/process"
 )
 
 type SettingsController struct {
@@ -176,11 +173,6 @@ func (sc *SettingsController) GetSiteSettings(c *gin.Context) {
 	settings["scheduler_log_max_count"] = sc.settingsService.Get(constant.SectionSystem, constant.KeySchedulerLogMaxCount)
 	settings["filter_log_days"] = sc.settingsService.Get(constant.SectionSystem, constant.KeyFilterLogDays)
 	settings["filter_log_max_count"] = sc.settingsService.Get(constant.SectionSystem, constant.KeyFilterLogMaxCount)
-	if constant.DemoMode {
-		settings["demo_mode"] = "true"
-	} else {
-		settings["demo_mode"] = "false"
-	}
 
 	utils.Success(c, settings)
 }
@@ -216,54 +208,6 @@ func (sc *SettingsController) UpdateSiteSettings(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		utils.BadRequest(c, "参数错误")
 		return
-	}
-
-	if constant.DemoMode {
-		current := sc.settingsService.GetSection(constant.SectionSite)
-		getDefault := func(key string) string {
-			if v, ok := current[key]; ok && v != "" {
-				return v
-			}
-			return constant.DefaultSettings[constant.SectionSite][key]
-		}
-
-		currentTrimEnabled := getDefault(constant.KeyCacheTrimEnabled) == "true"
-		currentWatermark := getDefault(constant.KeyMemWatermarkRate)
-		currentCacheMax := getDefault(constant.KeyCacheMaxMB)
-		currentTrimSpec := getDefault(constant.KeyCacheTrimSpec)
-		currentFinishedTrim := getDefault(constant.KeyTaskFinishedTrim) == "true"
-
-		// 检查是否有针对内存优化配置的实质修改
-		if req.CacheTrimEnabled != currentTrimEnabled ||
-			(req.MemWatermarkRate != "" && req.MemWatermarkRate != currentWatermark) ||
-			(req.CacheMaxMB != "" && req.CacheMaxMB != currentCacheMax) ||
-			(req.CacheTrimSpec != "" && req.CacheTrimSpec != currentTrimSpec) ||
-			req.TaskFinishedTrim != currentFinishedTrim {
-			utils.BadRequest(c, "演示模式下禁止修改容器内存与缓存优化配置")
-			return
-		}
-
-		// 检查是否有针对 OpenAPI 配置的实质修改
-		var currentTokenConfig vo.TokenConfig
-		if tokenJson, ok := current[constant.KeyOpenapiToken]; ok && tokenJson != "" {
-			_ = json.Unmarshal([]byte(tokenJson), &currentTokenConfig)
-		}
-		if req.OpenapiEnabled != currentTokenConfig.Enabled ||
-			(req.OpenapiToken != "" && req.OpenapiToken != currentTokenConfig.Token) ||
-			(req.OpenapiTokenExpire != "" && req.OpenapiTokenExpire != currentTokenConfig.ExpireAt) {
-			utils.BadRequest(c, "演示模式下禁止修改 OpenAPI 配置")
-			return
-		}
-
-		// 强制保持现有值，防止被覆盖
-		req.CacheTrimEnabled = currentTrimEnabled
-		req.MemWatermarkRate = currentWatermark
-		req.CacheMaxMB = currentCacheMax
-		req.CacheTrimSpec = currentTrimSpec
-		req.TaskFinishedTrim = currentFinishedTrim
-		req.OpenapiEnabled = currentTokenConfig.Enabled
-		req.OpenapiToken = currentTokenConfig.Token
-		req.OpenapiTokenExpire = currentTokenConfig.ExpireAt
 	}
 
 	openapiTokenJson := ""
@@ -416,74 +360,7 @@ func (sc *SettingsController) GetPaths(c *gin.Context) {
 
 // GetAbout 获取关于信息
 func (sc *SettingsController) GetAbout(c *gin.Context) {
-	var taskCount, logCount, envCount int64
-	database.DB.Model(&models.Task{}).Count(&taskCount)
-	database.DB.Model(&models.TaskLog{}).Count(&logCount)
-	database.DB.Model(&models.EnvironmentVariable{}).Count(&envCount)
-
-	// 内存使用
-	memUsage := "N/A"
-	if p, err := process.NewProcess(int32(os.Getpid())); err == nil {
-		if memInfo, err := p.MemoryInfo(); err == nil {
-			memUsage = formatBytes(memInfo.RSS)
-		}
-	}
-
-	// 运行时间（以秒为单位纯数值返回，格式化由前端统一处理）
-	uptimeSeconds := int64(time.Since(constant.StartTime).Seconds())
-
-	// 获取远程最新版本
-	remoteVersion := ""
-	client := &http.Client{Timeout: 2 * time.Second}
-	req, err := http.NewRequest("GET", "https://api.github.com/repos/engigu/baihu-panel/releases/latest", nil)
-	if err == nil {
-		req.Header.Set("User-Agent", utils.DefaultBrowserUA)
-		if resp, err := client.Do(req); err == nil {
-			defer resp.Body.Close()
-			var release struct {
-				TagName string `json:"tag_name"`
-			}
-			if err := json.NewDecoder(resp.Body).Decode(&release); err == nil {
-				remoteVersion = release.TagName
-			}
-		}
-	}
-
-	utils.Success(c, gin.H{
-		"version":        constant.Version,
-		"remote_version": remoteVersion,
-		"build_time":     constant.BuildTime,
-		"mem_usage":      memUsage,
-		"goroutines":     runtime.NumGoroutine(),
-		"uptime":         uptimeSeconds,
-		"task_count":     taskCount,
-		"log_count":      logCount,
-		"env_count":      envCount,
-	})
-}
-
-// GetChangelog 获取更新日志
-func (sc *SettingsController) GetChangelog(c *gin.Context) {
-	content, err := os.ReadFile("docs/guide/changelog.md")
-	if err != nil {
-		utils.Success(c, "暂无更新日志")
-		return
-	}
-	utils.Success(c, string(content))
-}
-
-// formatBytes 格式化字节数
-func formatBytes(bytes uint64) string {
-	const unit = 1024
-	if bytes < unit {
-		return fmt.Sprintf("%d B", bytes)
-	}
-	div, exp := uint64(unit), 0
-	for n := bytes / unit; n >= unit; n /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %cB", float64(bytes)/float64(div), "KMGTPE"[exp])
+	utils.Success(c, gin.H{"version": constant.Version, "build_time": constant.BuildTime})
 }
 
 // GetLoginLogs 获取登录日志
@@ -539,13 +416,6 @@ func (sc *SettingsController) CreateBackup(c *gin.Context) {
 
 // GetBackupStatus 获取备份状态
 func (sc *SettingsController) GetBackupStatus(c *gin.Context) {
-	if constant.DemoMode {
-		utils.Success(c, gin.H{
-			"has_backup":  false,
-			"backup_time": "",
-		})
-		return
-	}
 
 	filePath := sc.backupService.GetBackupFile()
 	var backupTime string

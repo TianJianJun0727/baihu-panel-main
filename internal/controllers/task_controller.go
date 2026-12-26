@@ -194,6 +194,7 @@ func (tc *TaskController) CreateTask(c *gin.Context) {
 
 	tc.executorService.AddCronTask(task)
 
+	c.Set("auditTarget", task.ID)
 	utils.Success(c, vo.ToTaskVO(task))
 }
 
@@ -315,6 +316,14 @@ func (tc *TaskController) GetTasks(c *gin.Context) {
 	order := c.DefaultQuery("order", "")
 
 	tasks, total := tc.taskService.GetTasksWithPagination(p.Page, p.PageSize, name, tags, taskType, sourceID, enabled, sortBy, order)
+	if c.GetString("role") == constant.ViewerRole {
+		rows := make([]gin.H, 0, len(tasks))
+		for _, t := range vo.ToTaskVOListFromModels(tasks) {
+			rows = append(rows, gin.H{"id": t.ID, "name": t.Name, "enabled": t.Enabled, "schedule": t.Schedule, "trigger_type": t.TriggerType, "webhook_delay": t.WebhookDelay, "last_run": t.LastRun, "next_run": t.NextRun})
+		}
+		utils.PaginatedResponse(c, rows, total, p)
+		return
+	}
 	utils.PaginatedResponse(c, vo.ToTaskVOListFromModels(tasks), total, p)
 }
 

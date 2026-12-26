@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isAdmin } from '@/access'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -220,7 +221,7 @@ function getShortLangName(name: string): string {
               <PinOff v-else class="h-3.5 w-3.5 mr-2 text-primary" />
               <span>{{ task.pin_type === 'top' ? '取消置顶' : '置顶任务' }}</span>
             </DropdownMenuItem>
-            <DropdownMenuItem @click="$emit('depInstall', task)">
+            <DropdownMenuItem v-if="isAdmin" @click="$emit('depInstall', task)">
               <Wrench class="h-3.5 w-3.5 mr-2 text-amber-500" />
               <span>补全依赖</span>
             </DropdownMenuItem>
@@ -348,7 +349,7 @@ function getShortLangName(name: string): string {
             <DropdownMenuItem @click="$emit('togglePin', task)">
               <span>{{ task.pin_type === 'top' ? '取消置顶' : '置顶任务' }}</span>
             </DropdownMenuItem>
-            <DropdownMenuItem @click="$emit('depInstall', task)">
+            <DropdownMenuItem v-if="isAdmin" @click="$emit('depInstall', task)">
               <span>补全依赖</span>
             </DropdownMenuItem>
             <DropdownMenuItem @click="$emit('duplicate', task)">

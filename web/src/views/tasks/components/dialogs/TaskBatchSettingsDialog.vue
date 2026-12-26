@@ -75,7 +75,7 @@ const PARAM_DEFINITIONS: Record<ParamKey, ParamDefinition> = {
     icon: Sparkles,
     description: '批量将所选任务的运行环境替换为指定的语言运行时版本 (支持脚本、仓库和应用)',
     category: 'language', // 单独分类：语言环境
-    supportedTypes: [TASK_TYPE.NORMAL, TASK_TYPE.REPO] // 全部普通脚本、仓库同步
+    supportedTypes: [TASK_TYPE.NORMAL, TASK_TYPE.REPO] // 全部普通脚本、脚本订阅
   },
   // commands: {
   //   id: 'commands',
@@ -340,7 +340,7 @@ async function handleSave() {
             </Badge>
             <div class="hidden sm:flex items-center gap-1.5 overflow-hidden text-[11px] text-muted-foreground">
               <span v-if="typeStats['task']" class="shrink-0">• {{ typeStats['task'] }} 脚本任务</span>
-              <span v-if="typeStats['repo']" class="shrink-0">• {{ typeStats['repo'] }} 仓库同步</span>
+              <span v-if="typeStats['repo']" class="shrink-0">• {{ typeStats['repo'] }} 脚本订阅</span>
             </div>
           </div>
           <div class="shrink-0 text-primary font-medium text-[11px] flex items-center gap-1.5">
@@ -552,7 +552,7 @@ async function handleSave() {
                   <Sparkles class="w-3.5 h-3.5 shrink-0" />
                   <span>已启用混选保护：多语言环境支持脚本和仓库 (共 {{ scopeLanguages.applicableCount }} 项)，Agent 同步任务将自动跳过。</span>
                 </div>
-                <p class="text-[11px] text-muted-foreground">批量将目标任务的运行环境替换为指定的运行时版本 (支持普通脚本、仓库同步)</p>
+                <p class="text-[11px] text-muted-foreground">批量将目标任务的运行环境替换为指定的运行时版本 (支持普通脚本、脚本订阅)</p>
                 <TaskLangConfig v-model="selectedLangs" />
               </div>
             </div>
