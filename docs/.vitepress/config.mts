@@ -67,7 +67,7 @@ export default defineConfig({
             {
                 text: '其他',
                 items: [
-                    { text: '更新日志', link: '/guide/changelog' },
+                    { text: '上游更新历史', link: '/guide/changelog' },
                     { text: '免责声明', link: '/guide/disclaimer' }
                 ]
             }
