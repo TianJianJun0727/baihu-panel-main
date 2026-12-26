@@ -17,14 +17,14 @@ const navItems: Array<{ to: string; icon: any; label: string; exact: boolean; ba
   { to: '/', icon: LayoutDashboard, label: '概览', exact: true },
   { to: '/tasks', icon: ListTodo, label: '任务管理', exact: true },
   { to: '/editor', icon: FileCode, label: '脚本编辑', exact: false },
-  { to: '/history', icon: ScrollText, label: '执行日志', exact: true },
   { to: '/environments', icon: Variable, label: '环境变量', exact: true },
-  { to: '/tags', icon: Tags, label: '标签管理', exact: true },
   { to: '/languages', icon: Globe, label: '依赖管理', exact: true },
+  { to: '/tags', icon: Tags, label: '标签管理', exact: true },
   { to: '/terminal', icon: Terminal, label: '在线终端', exact: true },
-  { to: '/notify', icon: Bell, label: '通知管理', exact: true },
+  { to: '/history', icon: ScrollText, label: '执行日志', exact: true },
   { to: '/logs', icon: NotebookText, label: '系统日志', exact: true },
   { to: '/monitor', icon: Activity, label: '系统监控', exact: true },
+  { to: '/notify', icon: Bell, label: '通知管理', exact: true },
   { to: '/accounts', icon: Users, label: '账号管理', exact: true },
   { to: '/settings', icon: Settings, label: '系统设置', exact: true },
 ]
@@ -85,7 +85,7 @@ onMounted(() => {
         </div>
         <nav class="flex-1 px-3 py-3 gap-1 flex flex-col items-center overflow-y-auto">
           <RouterLink v-for="item in navItems.filter(item => canVisit(item.to))" :key="item.to" :to="item.to" custom v-slot="{ navigate }">
-            <div v-if="isAdmin && ['/environments', '/logs'].includes(item.to)" class="my-1 h-px bg-border/70 w-full shrink-0" />
+            <div v-if="isAdmin && ['/history', '/notify'].includes(item.to)" class="my-1 h-px bg-border/70 w-full shrink-0" />
             <Button variant="ghost" :aria-current="isItemActive(item) ? 'page' : undefined"
               :class="[
                 'grid grid-cols-[1rem_1fr] text-left gap-3 h-9 px-4 w-full transition-colors menu-item relative',

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { RotateCcw } from 'lucide-vue-next'
 
-const props = defineProps<{
+withDefaults(defineProps<{
   originalValue?: any
   label?: string
   showReset?: boolean
-}>()
+}>(), { showReset: true })
 
 const emit = defineEmits<{
   (e: 'reset'): void
@@ -33,13 +33,13 @@ function formatValue(val: any): string {
       (原: {{ formatValue(originalValue) }})
     </span>
     <button
-      v-if="showReset !== false"
+      v-if="showReset"
       type="button"
       @click.stop="emit('reset')"
-      class="ml-0.5 p-0.5 rounded hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 opacity-60 hover:opacity-100 transition-all shrink-0 cursor-pointer"
+      class="ml-0.5 p-1 rounded hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 opacity-60 hover:opacity-100 transition-all shrink-0 cursor-pointer"
       title="撤销此项修改，还原为初始值"
     >
-      <RotateCcw class="w-2.5 h-2.5" />
+      <RotateCcw class="size-3" />
     </button>
   </span>
 </template>

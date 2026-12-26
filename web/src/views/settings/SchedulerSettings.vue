@@ -1,409 +1,149 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
+import { computed, onMounted, ref } from 'vue'
+import { Check, Layers, SlidersHorizontal } from 'lucide-vue-next'
+import { toast } from 'vue-sonner'
+import { api, type SchedulerSettings } from '@/api'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle
 } from '@/components/ui/alert-dialog'
-import { api } from '@/api'
-import { toast } from 'vue-sonner'
-import {
-  Cpu,
-  Layers,
-  Activity,
-  Sliders,
-  Workflow,
-  Sparkles,
-  CheckCircle2,
-} from 'lucide-vue-next'
-import { useRegisterSettingSection, useFieldDiff } from './composables/useSettingsTracker'
+import { useFieldDiff, useRegisterSettingSection } from './composables/useSettingsTracker'
 import ModifiedBadge from './components/ModifiedBadge.vue'
 
-interface SchedulerSettings {
-  worker_count: string
-  queue_size: string
-  rate_interval: string
-}
+const fields = [
+  { key: 'worker_count', label: '并发数', unit: '个', max: 1000, hint: '同时处理队列任务的数量，范围为 1–1000。' },
+  { key: 'queue_size', label: '队列容量', unit: '个', max: 50000, hint: '最多可排队等待的任务数，范围为 1–50000。' },
+  // 后端以纳秒存储 time.Duration，输入单位为毫秒。
+  { key: 'rate_interval', label: '启动间隔', unit: '毫秒', max: 9_223_372_036_854, hint: '控制队列任务的启动频率，至少为 1 毫秒。' },
+] as const
 
-const form = ref<SchedulerSettings>({
-  worker_count: '4',
-  queue_size: '100',
-  rate_interval: '200'
-})
+const presets = [
+  { name: '轻量', values: { worker_count: '6', queue_size: '100', rate_interval: '150' } },
+  { name: '均衡', values: { worker_count: '12', queue_size: '200', rate_interval: '100' } },
+  { name: '高并发', values: { worker_count: '24', queue_size: '500', rate_interval: '50' } },
+]
+
+const form = ref<SchedulerSettings>({ worker_count: '', queue_size: '', rate_interval: '' })
 const initialForm = ref<SchedulerSettings | null>(null)
-const loading = ref(false)
+const invalidField = computed(() => fields.find(({ key, max }) => {
+  const value = form.value[key]
+  return !/^[1-9]\d*$/.test(value) || Number(value) > max
+}))
+const loadFailed = ref(false)
+const saving = ref(false)
 const showConfirm = ref(false)
-
-
-async function loadSettings() {
-  try {
-    const res = await api.settings.getScheduler()
-    form.value = res
-    initialForm.value = JSON.parse(JSON.stringify(form.value))
-  } catch {}
-}
-
-// 变动项侦测与单字段追踪
 const { isDiff, getOriginal, resetField, changedFields, diffClass } = useFieldDiff(form, initialForm)
-const isDirty = computed(() => changedFields.value.length > 0)
-const dirtyCount = computed(() => changedFields.value.length)
+const activePreset = computed(() => presets.find(p => fields.every(({ key }) => p.values[key] === form.value[key])))
 
-function resetForm() {
-  if (!initialForm.value) return
-  form.value = JSON.parse(JSON.stringify(initialForm.value))
-  toast.info('已还原调度引擎参数')
-}
+onMounted(async () => {
+  try {
+    initialForm.value = await api.settings.getScheduler()
+    form.value = { ...initialForm.value }
+  } catch {
+    loadFailed.value = true
+  }
+})
 
-const confirmSave = () => {
-  showConfirm.value = true
-}
-
-const applyPreset = (name: string, workers: string, queue: string, rate: string) => {
-  form.value.worker_count = workers
-  form.value.queue_size = queue
-  form.value.rate_interval = rate
-  toast.info(`已快速填入「${name}」参数预设，点击保存即可生效`)
-}
-
-// 注册至全局设置变动追踪器
 useRegisterSettingSection({
   id: 'scheduler',
   tab: 'scheduler',
-  title: '调度引擎参数',
-  isDirty,
-  dirtyCount,
-  saving: loading,
-  save: confirmSave,
-  reset: resetForm
+  title: '调度参数',
+  isDirty: computed(() => changedFields.value.length > 0),
+  dirtyCount: computed(() => changedFields.value.length),
+  saving,
+  save() {
+    if (invalidField.value) {
+      document.getElementById(invalidField.value.key)?.focus()
+      return
+    }
+    showConfirm.value = true
+  },
+  reset() {
+    if (initialForm.value) form.value = { ...initialForm.value }
+  }
 })
 
 async function saveSettings() {
-  showConfirm.value = false
-  loading.value = true
+  saving.value = true
+  const values = { ...form.value }
   try {
-    await api.settings.updateScheduler({
-      worker_count: String(form.value.worker_count),
-      queue_size: String(form.value.queue_size),
-      rate_interval: String(form.value.rate_interval)
-    })
-    initialForm.value = JSON.parse(JSON.stringify(form.value))
-    toast.success('调度参数保存成功，引擎已热重载')
+    await api.settings.updateScheduler(values)
+    initialForm.value = values
+    toast.success('调度设置已生效')
   } catch {
     toast.error('保存调度设置失败')
   } finally {
-    loading.value = false
+    saving.value = false
   }
 }
-
-onMounted(loadSettings)
 </script>
 
 <template>
-  <div class="space-y-6">
-    <!-- 左右双列平衡卡片 -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-      <!-- 左列：调度引擎参数配置 -->
-      <Card class="shadow-sm flex flex-col justify-between pt-4.5 pb-5">
-        <CardHeader class="pb-3 pt-0 px-5">
-          <div class="flex items-start justify-between gap-4">
-            <div class="space-y-1">
-              <div class="flex items-center gap-2">
-                <CardTitle class="text-base flex items-center gap-2">
-                  <Sliders class="w-4 h-4 text-primary" />
-                  <span>调度引擎参数</span>
-                </CardTitle>
-                <Badge
-                  class="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 text-[10px] px-1.5 py-0 font-normal shadow-none flex items-center gap-1"
-                >
-                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                  <span>调度器就绪</span>
-                </Badge>
-              </div>
-              <CardDescription class="text-xs leading-relaxed pt-0.5">
-                控制主服务后台子进程并发池、任务排队缓冲深度与防抖启动策略。
-              </CardDescription>
-            </div>
+  <div v-if="initialForm" class="grid gap-5 pb-20 items-start xl:grid-cols-2">
+    <section class="rounded-xl border bg-card p-4 sm:p-5 space-y-4">
+      <h3 class="flex items-center gap-2 font-semibold"><SlidersHorizontal class="size-4" />调度参数</h3>
+      <div class="space-y-4">
+        <div v-for="{ key, label, unit, hint } in fields" :key="key" class="space-y-2">
+          <div class="flex items-center gap-2">
+            <Label :for="key">{{ label }}</Label>
+            <ModifiedBadge v-if="isDiff(key)" :original-value="getOriginal(key)" @reset="resetField(key)" />
           </div>
-        </CardHeader>
-
-        <CardContent class="flex-1 flex flex-col justify-between px-5 pb-0 pt-0 space-y-4">
-          <div class="space-y-3.5">
-
-
-            <!-- 参数 1 & 2：并发 Worker 与 队列深度 -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <!-- 并发限制数 -->
-              <div
-                class="p-3.5 rounded-xl border transition-all space-y-2"
-                :class="isDiff('worker_count') ? 'border-amber-500/40 bg-amber-500/[0.04]' : 'border-border/70 bg-muted/20'"
-              >
-                <div class="flex items-center justify-between">
-                  <Label class="text-xs font-semibold text-foreground flex items-center gap-1.5 flex-wrap">
-                    <Cpu class="w-3.5 h-3.5 text-primary" />
-                    <span>并发池容量 (Workers)</span>
-                    <ModifiedBadge
-                      v-if="isDiff('worker_count')"
-                      :original-value="getOriginal('worker_count')"
-                      @reset="resetField('worker_count')"
-                    />
-                  </Label>
-                </div>
-                <div class="relative">
-                  <Input
-                    type="number"
-                    v-model="form.worker_count"
-                    :min="1"
-
-                    class="h-9 text-xs font-bold font-inter pr-12 no-spin"
-                    :class="diffClass('worker_count')"
-                  />
-                  <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground pointer-events-none">
-                    进程
-                  </span>
-                </div>
-                <p class="text-[10px] text-muted-foreground leading-relaxed">
-                  全局同时并行执行的任务子进程上限
-                </p>
-              </div>
-
-              <!-- 最大队列数 -->
-              <div
-                class="p-3.5 rounded-xl border transition-all space-y-2"
-                :class="isDiff('queue_size') ? 'border-amber-500/40 bg-amber-500/[0.04]' : 'border-border/70 bg-muted/20'"
-              >
-                <div class="flex items-center justify-between">
-                  <Label class="text-xs font-semibold text-foreground flex items-center gap-1.5 flex-wrap">
-                    <Layers class="w-3.5 h-3.5 text-blue-500" />
-                    <span>缓冲队列 (Queue Size)</span>
-                    <ModifiedBadge
-                      v-if="isDiff('queue_size')"
-                      :original-value="getOriginal('queue_size')"
-                      @reset="resetField('queue_size')"
-                    />
-                  </Label>
-                </div>
-                <div class="relative">
-                  <Input
-                    type="number"
-                    v-model="form.queue_size"
-                    :min="1"
-
-                    class="h-9 text-xs font-bold font-inter pr-14 no-spin"
-                    :class="diffClass('queue_size')"
-                  />
-                  <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground pointer-events-none">
-                    个任务
-                  </span>
-                </div>
-                <p class="text-[10px] text-muted-foreground leading-relaxed">
-                  超出并发时进入内存 FIFO 排队的等待深度
-                </p>
-              </div>
-            </div>
-
-            <!-- 参数 3：频控防抖间隔 -->
-            <div
-              class="p-3.5 rounded-xl border transition-all space-y-2"
-              :class="isDiff('rate_interval') ? 'border-amber-500/40 bg-amber-500/[0.04]' : 'border-border/70 bg-muted/20'"
-            >
-              <div class="flex items-center justify-between">
-                <Label class="text-xs font-semibold text-foreground flex items-center gap-1.5 flex-wrap">
-                  <Activity class="w-3.5 h-3.5 text-emerald-500" />
-                  <span>调度频控间隔 (Rate Interval)</span>
-                  <ModifiedBadge
-                    v-if="isDiff('rate_interval')"
-                    :original-value="getOriginal('rate_interval')"
-                    @reset="resetField('rate_interval')"
-                  />
-                </Label>
-                <span class="text-[10px] text-muted-foreground">防瞬间 CPU/IO 尖刺</span>
-              </div>
-              <div class="relative">
-                <Input
-                  type="number"
-                  v-model="form.rate_interval"
-                  :min="0"
-
-                  class="h-9 text-xs font-bold font-inter pr-12 no-spin"
-                  :class="diffClass('rate_interval')"
-                />
-                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground pointer-events-none">
-                  ms
-                </span>
-              </div>
-              <p class="text-[10px] text-muted-foreground leading-relaxed">
-                连续子进程启动的物理间隔时间（如设为 200ms 即系统每秒最多启动 5 个任务进程）
-              </p>
-            </div>
-
-
+          <div class="relative">
+            <Input :id="key" v-model="form[key]" inputmode="numeric" :disabled="saving"
+              :aria-invalid="invalidField?.key === key"
+              :aria-describedby="key + '-hint'" class="pr-14 tabular-nums" :class="diffClass(key)" />
+            <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{{ unit }}</span>
           </div>
+          <p :id="key + '-hint'" class="text-xs" :class="invalidField?.key === key ? 'text-destructive' : 'text-muted-foreground'">
+            {{ invalidField?.key === key ? '请输入有效的正整数。' : '' }}{{ hint }}
+          </p>
+        </div>
+      </div>
+    </section>
 
-          <!-- 底部说明栏 -->
-          <div class="pt-2.5 border-t border-border/50 text-[11px] text-muted-foreground mt-1">
-            保存后即刻热重载生效，运行中的任务不受影响
-          </div>
-        </CardContent>
-      </Card>
+    <section class="rounded-xl border bg-card p-4 sm:p-5 space-y-4">
+      <h3 class="flex items-center gap-2 font-semibold"><Layers class="size-4" />预设方案</h3>
+      <p class="text-sm text-muted-foreground">选择方案填入参数，可继续调整，保存后生效。</p>
+      <div class="rounded-lg border overflow-hidden text-sm">
+        <div class="grid grid-cols-[1.25fr_1fr_1fr_1.2fr] bg-muted/40 px-2 sm:px-3 py-3 text-xs text-muted-foreground text-right">
+          <span class="text-left">方案</span><span>并发数</span><span>队列容量</span><span>启动间隔</span>
+        </div>
+        <button v-for="preset in presets" :key="preset.name" type="button" :disabled="saving"
+          class="w-full grid grid-cols-[1.25fr_1fr_1fr_1.2fr] items-center px-2 sm:px-3 py-3 border-t text-right tabular-nums hover:bg-muted/50 focus-visible:outline-offset-[-2px] aria-pressed:bg-primary/5 aria-pressed:text-primary"
+          :aria-pressed="activePreset === preset" @click="form = { ...preset.values }">
+          <span class="flex items-center gap-1 font-medium">{{ preset.name }}<Check v-if="activePreset === preset" class="size-4" /></span>
+          <span>{{ preset.values.worker_count }}</span>
+          <span>{{ preset.values.queue_size }}</span>
+          <span>{{ preset.values.rate_interval }} ms</span>
+        </button>
+      </div>
+      <p class="rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground leading-relaxed">
+        队列已满时，新任务可能直接执行。如果多个脚本同时启动导致负载过高，可降低并发数或延长启动间隔。
+      </p>
+    </section>
 
-      <!-- 右列：调度机制与调优指南 -->
-      <Card class="shadow-sm flex flex-col justify-between pt-4.5 pb-5">
-        <CardHeader class="pb-3 pt-0 px-5">
-          <div class="flex items-center justify-between">
-            <div class="space-y-1">
-              <CardTitle class="text-base flex items-center gap-2">
-                <Workflow class="w-4 h-4 text-primary" />
-                <span>核心调度机制与调优</span>
-              </CardTitle>
-              <CardDescription class="text-xs">Go 协程调度模型、内存队列与平滑防抖运转机制</CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-
-        <CardContent class="flex-1 flex flex-col justify-between px-5 pb-0 pt-0 space-y-4">
-          <div class="space-y-3">
-            <!-- 机制 1：并发池 -->
-            <div class="p-3 rounded-xl border border-border/70 bg-muted/20 flex items-start gap-2.5">
-              <div class="p-1.5 rounded-lg bg-primary/10 text-primary shrink-0 mt-0.5">
-                <Cpu class="w-3.5 h-3.5" />
-              </div>
-              <div class="space-y-0.5">
-                <div class="text-xs font-bold text-foreground">并发池 (Workers Pool)</div>
-                <p class="text-[11px] text-muted-foreground leading-relaxed">
-                  控制系统全局并行运行的任务进程上限。建议按服务器 CPU 物理核心数 1~2 倍进行配置，防止瞬时过多子进程打满物理内存。
-                </p>
-              </div>
-            </div>
-
-            <!-- 机制 2：缓冲队列 -->
-            <div class="p-3 rounded-xl border border-border/70 bg-muted/20 flex items-start gap-2.5">
-              <div class="p-1.5 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5">
-                <Layers class="w-3.5 h-3.5" />
-              </div>
-              <div class="space-y-0.5">
-                <div class="text-xs font-bold text-foreground">FIFO 内存缓冲队列 (Queue)</div>
-                <p class="text-[11px] text-muted-foreground leading-relaxed">
-                  当同时触发的任务数超出 Workers 容量时，任务将按时间戳有序排入先进先出队列，前序任务释放后毫秒级唤醒消费。
-                </p>
-              </div>
-            </div>
-
-            <!-- 机制 3：频控防抖 -->
-            <div class="p-3 rounded-xl border border-border/70 bg-muted/20 flex items-start gap-2.5">
-              <div class="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5">
-                <Activity class="w-3.5 h-3.5" />
-              </div>
-              <div class="space-y-0.5">
-                <div class="text-xs font-bold text-foreground">频控防抖 (Rate Limiting)</div>
-                <p class="text-[11px] text-muted-foreground leading-relaxed">
-                  设置每次子进程启动之间的物理间隔时间，防止整点秒级（如 00:00:00）多任务并发打桩引发的系统短时冷启动雪崩。
-                </p>
-              </div>
-            </div>
-
-            <!-- 规格配置速查矩阵 -->
-            <div class="space-y-1.5 pt-1">
-              <div class="flex items-center justify-between text-[11px] font-medium text-foreground">
-                <span class="flex items-center gap-1.5">
-                  <Sparkles class="w-3.5 h-3.5 text-primary" />
-                  <span>硬件推荐方案（点击可一键套用）</span>
-                </span>
-              </div>
-              <div class="grid grid-cols-3 gap-2">
-                <!-- 基础轻量型 -->
-                <div
-                  @click="applyPreset('基础轻量型', '6', '100', '150')"
-                  class="p-2 rounded-lg border border-border/60 bg-muted/20 hover:border-primary/40 hover:bg-muted/30 transition-all text-center cursor-pointer group"
-                  title="点击套用基础轻量型预设 (6 Workers)"
-                >
-                  <div class="text-[10px] text-muted-foreground group-hover:text-foreground">轻量 1C/1G-2G</div>
-                  <div class="text-xs font-bold text-foreground font-inter pt-0.5">4 ~ 8 Workers</div>
-                  <div class="text-[9px] text-muted-foreground">队列 100 · 150ms</div>
-                </div>
-
-                <!-- 主流云主机推荐型 -->
-                <div
-                  @click="applyPreset('主流推荐型', '12', '200', '100')"
-                  class="p-2 rounded-lg border border-primary/30 bg-primary/5 hover:border-primary/60 hover:bg-primary/10 transition-all text-center cursor-pointer group ring-1 ring-primary/20"
-                  title="点击套用主流推荐型预设 (12 Workers)"
-                >
-                  <div class="text-[10px] text-primary font-medium">推荐型 2C/2G-4G</div>
-                  <div class="text-xs font-bold text-foreground font-inter pt-0.5">8 ~ 16 Workers</div>
-                  <div class="text-[9px] text-muted-foreground">队列 200 · 100ms</div>
-                </div>
-
-                <!-- 进阶多任务高并发型 -->
-                <div
-                  @click="applyPreset('高并发旗舰型', '24', '500', '50')"
-                  class="p-2 rounded-lg border border-border/60 bg-muted/20 hover:border-primary/40 hover:bg-muted/30 transition-all text-center cursor-pointer group"
-                  title="点击套用高并发旗舰型预设 (24 Workers)"
-                >
-                  <div class="text-[10px] text-muted-foreground group-hover:text-foreground">旗舰 4C+/4G+</div>
-                  <div class="text-xs font-bold text-foreground font-inter pt-0.5">16 ~ 32 Workers</div>
-                  <div class="text-[9px] text-muted-foreground">队列 500 · 50ms</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 右卡片底栏补充说明 -->
-          <div class="p-3 rounded-xl bg-muted/20 border border-border/60 text-xs text-muted-foreground flex items-center gap-2">
-            <CheckCircle2 class="w-4 h-4 text-emerald-500 shrink-0" />
-            <span>核心调度器由 Go 原生极轻协程支撑，常驻开销小于 0.1% CPU。</span>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-
-    <!-- 确认保存弹窗 -->
-    <AlertDialog :open="showConfirm" @update:open="showConfirm = $event">
+    <AlertDialog v-model:open="showConfirm">
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle class="flex items-center gap-2">
-            <Sliders class="w-5 h-5 text-primary" />
-            <span>确认更新调度引擎参数？</span>
-          </AlertDialogTitle>
-          <AlertDialogDescription class="text-xs leading-relaxed pt-1">
-            更新后新的并发数与队列规则将立即生效并重新编排后续触发的任务，当前正在执行中的任务不受影响。
-          </AlertDialogDescription>
+          <AlertDialogTitle>保存调度设置？</AlertDialogTitle>
+          <AlertDialogDescription>保存后会重新加载调度器。为避免排队中的任务丢失，建议在队列为空时保存。</AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter class="gap-2 sm:gap-0">
-          <AlertDialogCancel class="text-xs h-8">取消</AlertDialogCancel>
-          <AlertDialogAction @click="saveSettings" class="text-xs h-8">
-            确认应用配置
-          </AlertDialogAction>
+        <dl class="rounded-lg border text-sm">
+          <template v-for="{ key, label, unit } in fields" :key="key">
+            <div v-if="isDiff(key)" class="flex justify-between gap-3 p-3">
+              <dt>{{ label }}</dt>
+              <dd class="tabular-nums"><span class="text-muted-foreground">{{ initialForm[key] }} → </span>{{ form[key] }} {{ unit }}</dd>
+            </div>
+          </template>
+        </dl>
+        <AlertDialogFooter>
+          <AlertDialogCancel>取消</AlertDialogCancel>
+          <AlertDialogAction @click="saveSettings">确认保存</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   </div>
+  <p v-else class="py-10 text-center text-sm text-muted-foreground">{{ loadFailed ? '无法读取调度设置' : '正在加载调度设置…' }}</p>
 </template>
-
-<style scoped>
-.font-inter {
-  font-family: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
-  font-feature-settings: "cv05", "cv08", "cv11", "ss01", "ss03", "tnum" !important;
-}
-
-/* 隐藏原生数字输入框箭头 */
-.no-spin::-webkit-inner-spin-button,
-.no-spin::-webkit-outer-spin-button {
-  -webkit-appearance: none !important;
-  margin: 0 !important;
-  background: none !important;
-  opacity: 0 !important;
-  display: none !important;
-}
-.no-spin {
-  -moz-appearance: textfield !important;
-  appearance: textfield !important;
-}
-</style>
