@@ -92,7 +92,7 @@ services:
       retries: 3
 
   baihu:
-    image: ghcr.io/engigu/baihu:latest
+    image: baihu:dev  # 先在项目根目录执行 make docker-build
     container_name: baihu
     restart: unless-stopped
     ports:

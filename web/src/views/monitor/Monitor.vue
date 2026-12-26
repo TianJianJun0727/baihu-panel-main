@@ -1109,7 +1109,7 @@ const schedulerChartData = computed(() => ({
                     </span>
                     任务调度 (Scheduler)
                   </CardTitle>
-                  <CardDescription class="text-xs">当前节点上正在运行和调度的任务数</CardDescription>
+                  <CardDescription class="text-xs">本机正在运行和调度的任务数</CardDescription>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <span

@@ -164,7 +164,6 @@ function blurActive() {
       </div>
 
       <div class="flex items-center gap-1.5 w-full sm:gap-2 sm:w-auto sm:justify-end">
-        <!-- 节点 Tag Badge -->
 
         <!-- 刷新按钮 -->
         <Button variant="outline" size="icon" class="h-9 w-9 shrink-0" :disabled="loading" title="刷新" @click="$emit('refresh')">

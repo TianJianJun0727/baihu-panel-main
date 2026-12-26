@@ -29,12 +29,12 @@ interface ParamDefinition {
   label: string
   icon: any
   description: string
-  category: 'common' | 'language' | 'script_only'
+  category: 'common' | 'language'
   // 允许受此参数影响的实体类型
   supportedTypes: TaskTypeKey[]
 }
 
-type ParamKey = 'timeout' | 'tags' | 'retry' | 'envs' | 'languages' // | 'commands'
+type ParamKey = 'timeout' | 'tags' | 'retry' | 'envs' | 'languages'
 
 const PARAM_DEFINITIONS: Record<ParamKey, ParamDefinition> = {
   timeout: {
@@ -73,18 +73,10 @@ const PARAM_DEFINITIONS: Record<ParamKey, ParamDefinition> = {
     id: 'languages',
     label: '运行时多语言环境 (Mise)',
     icon: Sparkles,
-    description: '批量将所选任务的运行环境替换为指定的语言运行时版本 (支持脚本、仓库和应用)',
+    description: '批量将所选任务的运行环境替换为指定的语言运行时版本 (支持普通脚本、脚本订阅)',
     category: 'language', // 单独分类：语言环境
     supportedTypes: [TASK_TYPE.NORMAL, TASK_TYPE.REPO] // 全部普通脚本、脚本订阅
   },
-  // commands: {
-  //   id: 'commands',
-  //   label: '前置 / 后置指令钩子 (CLI Hooks)',
-  //   icon: Terminal,
-  //   description: '在任务主脚本运行前或运行后附加执行的自定义 Shell 钩子命令',
-  //   category: 'script_only',
-  //   supportedTypes: [TASK_TYPE.NORMAL]
-  // }
 }
 
 // ==========================================
@@ -104,14 +96,12 @@ const emit = defineEmits<{
 }>()
 
 const loading = ref(false)
-const activeCategoryTab = ref<'all' | 'common' | 'language' | 'script_only'>('all')
+const activeCategoryTab = ref<'all' | 'common' | 'language'>('all')
 
 // 字段级生效开关 (Patch Masks)
 const applyTimeout = ref(false)
 const applyRetry = ref(false)
 const applyTags = ref(false)
-// const applyPreCmd = ref(false)
-// const applyPostCmd = ref(false)
 const applyLanguages = ref(false)
 const applyEnvs = ref(false)
 
@@ -122,8 +112,6 @@ const retryIntervalVal = ref(0)
 const randomRangeVal = ref(0)
 const tagsVal = ref('')
 const tagMode = ref<'append' | 'replace'>('append')
-// const preCommandVal = ref('')
-// const postCommandVal = ref('')
 const selectedLangs = ref<LangConfig[]>([])
 const allEnvsVal = ref(false)
 
@@ -185,9 +173,8 @@ const scopeTags = computed(() => getParamScope('tags'))
 const scopeRetry = computed(() => getParamScope('retry'))
 const scopeEnvs = computed(() => getParamScope('envs'))
 const scopeLanguages = computed(() => getParamScope('languages'))
-// const scopeCommands = computed(() => getParamScope('commands'))
 
-// 检查是否存在特化分类参数受支持 (如语言环境或脚本专属)
+// 检查是否存在特化分类参数受支持 (如语言环境)
 const hasCategoryTabs = computed(() => {
   return scopeLanguages.value.isSupported
 })
@@ -205,7 +192,6 @@ const activeCount = computed(() => {
   if (applyRetry.value && scopeRetry.value.isSupported) count++
   if (applyTags.value && scopeTags.value.isSupported) count++
   if (applyLanguages.value && scopeLanguages.value.isSupported) count++
-  // if ((applyPreCmd.value || applyPostCmd.value) && scopeCommands.value.isSupported) count++
   if (applyEnvs.value && scopeEnvs.value.isSupported) count++
   return count
 })
@@ -219,8 +205,6 @@ watch(() => props.open, async (val) => {
     applyTimeout.value = false
     applyRetry.value = false
     applyTags.value = false
-    // applyPreCmd.value = false
-    // applyPostCmd.value = false
     applyLanguages.value = false
     applyEnvs.value = false
 
@@ -231,8 +215,6 @@ watch(() => props.open, async (val) => {
     randomRangeVal.value = 0
     tagsVal.value = ''
     tagMode.value = 'append'
-    // preCommandVal.value = ''
-    // postCommandVal.value = ''
     selectedLangs.value = []
     allEnvsVal.value = false
     activeCategoryTab.value = 'all'
@@ -279,12 +261,6 @@ async function handleSave() {
 
 
     const langFields: Record<string, any> = {}
-    // if (applyPreCmd.value && scopeCommands.value.isSupported) {
-    //   scriptFields.pre_command = preCommandVal.value
-    // }
-    // if (applyPostCmd.value && scopeCommands.value.isSupported) {
-    //   scriptFields.post_command = postCommandVal.value
-    // }
     if (applyLanguages.value && scopeLanguages.value.isSupported && selectedLangs.value.length > 0) {
       langFields.language_update_mode = 'replace'
       langFields.languages = selectedLangs.value.map(l => ({
@@ -550,32 +526,13 @@ async function handleSave() {
               <div v-if="applyLanguages" class="mt-3 pt-3 border-t border-border/40 pl-8 space-y-2 animate-in fade-in duration-200">
                 <div v-if="!scopeLanguages.isFull" class="p-2 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-[11px] flex items-center gap-1.5">
                   <Sparkles class="w-3.5 h-3.5 shrink-0" />
-                  <span>已启用混选保护：多语言环境支持脚本和仓库 (共 {{ scopeLanguages.applicableCount }} 项)，Agent 同步任务将自动跳过。</span>
+                  <span>已启用混选保护：多语言环境支持普通脚本和脚本订阅 (共 {{ scopeLanguages.applicableCount }} 项)，其他任务将自动跳过。</span>
                 </div>
                 <p class="text-[11px] text-muted-foreground">批量将目标任务的运行环境替换为指定的运行时版本 (支持普通脚本、脚本订阅)</p>
                 <TaskLangConfig v-model="selectedLangs" />
               </div>
             </div>
 
-
-            <!-- 7. 前置与后置 CLI 命令 (暂时注释) -->
-            <!--
-            <div
-              v-if="scopeCommands?.isSupported && (activeCategoryTab === 'all' || activeCategoryTab === 'script_only')"
-              class="p-3.5 rounded-xl border transition-all"
-              :class="(applyPreCmd || applyPostCmd) ? 'bg-primary/[0.02] border-primary/40 shadow-xs' : 'bg-muted/10 border-border/60 opacity-80'"
-            >
-              <div class="flex items-center justify-between gap-3">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <Switch :model-value="applyPreCmd || applyPostCmd" @update:model-value="(val) => { applyPreCmd = val; applyPostCmd = val; }" id="apply-cmds" />
-                  <Label for="apply-cmds" class="text-xs font-bold cursor-pointer select-none flex items-center gap-1.5">
-                    <Terminal class="w-3.5 h-3.5 text-primary" />
-                    <span>前置 / 后置指令钩子 (CLI Hooks)</span>
-                  </Label>
-                </div>
-              </div>
-            </div>
-            -->
 
           </div>
         </ScrollArea>

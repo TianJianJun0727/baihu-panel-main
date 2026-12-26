@@ -199,8 +199,6 @@ export const api = {
     oauth2Test: (data: { type?: string; oauth2_auth_url?: string; oauth2_token_url?: string; oauth2_userinfo_url?: string }) =>
       request<{ message: string }>('/auth/oauth2/test', { method: 'POST', body: JSON.stringify({ ...data, type: 'oauth2' }) }),
     me: () => request<{ username: string; role: string }>('/auth/me'),
-    register: (data: { username: string; password: string; email: string }) =>
-      request('/auth/register', { method: 'POST', body: JSON.stringify(data) }),
     getOtpStatus: () => request<{ otp_enabled: boolean }>('/auth/otp/status'),
     generateOtp: () => request<{ secret: string; url: string }>('/auth/otp/generate', { method: 'POST' }),
     enableOtp: (data: { secret: string; code: string }) =>

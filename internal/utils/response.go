@@ -39,7 +39,7 @@ func Error(c *gin.Context, code int, msg string) {
 	})
 }
 
-// ErrorData 错误响应携带 data（如代理上游失败时回传子节点原始响应体）
+// ErrorData 错误响应携带 data
 func ErrorData(c *gin.Context, code int, msg string, data interface{}) {
 	c.JSON(code, Response{
 		Code: code,

@@ -303,10 +303,6 @@ location /baihu/ {
 | :--- | :---: |
 | <ul><li>**问题反馈 (Bug Report)**：如果在使用中遇到问题，欢迎提交 <a href="https://github.com/engigu/baihu-panel/issues">GitHub Issues</a></li><li>**功能建议 (Feature Request)**：有新的想法或需求，随时发起讨论</li><li>**代码贡献 (Pull Request)**：非常欢迎提交 PR 参与共建</li><li>**使用文档 (Documentation)**：遇到配置与使用疑问可查阅 <a href="https://engigu.github.io/baihu-panel/">官方文档中心</a></li></ul> | <img src="https://f.pz.al/pzal/2026/01/07/83be93eb4e2a3.png" width="180" alt="baihuPanel交流群" /><br/><b>QQ 群号：468870216</b> |
 
-## 鸣谢
-
-- Windows 安装包的简体中文语言包使用了由 [Zhenghan Yang (Kira)](https://github.com/kira-96) 维护的开源项目 [Inno-Setup-Chinese-Simplified-Translation](https://github.com/kira-96/Inno-Setup-Chinese-Simplified-Translation)，特此致谢。
-
 ## 许可证 
 
 

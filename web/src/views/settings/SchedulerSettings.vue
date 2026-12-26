@@ -20,7 +20,6 @@ import {
   Cpu,
   Layers,
   Activity,
-  Server,
   Sliders,
   Workflow,
   Sparkles,
@@ -246,14 +245,7 @@ onMounted(loadSettings)
               </p>
             </div>
 
-            <!-- 节点作用域提示条 -->
-            <div class="p-3 rounded-xl bg-muted/30 border border-border/60 text-xs text-muted-foreground leading-relaxed flex items-start gap-2.5">
-              <Server class="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-              <div>
-                <span class="font-medium text-foreground">作用域约束：</span>
-<span>调度设置对本机任务生效。</span>
-              </div>
-            </div>
+
           </div>
 
           <!-- 底部说明栏 -->
