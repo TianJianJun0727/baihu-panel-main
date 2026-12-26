@@ -368,21 +368,9 @@ func (s *TaskLogService) GetLogsWithPagination(page, pageSize int, taskID, taskN
 		if t, exists := taskMap[log.TaskID]; exists {
 			taskPtr = &t
 		}
-		displayName, taskType, taskDeleted := ResolveTaskLogInfo(taskPtr, &log)
-
-		result[i] = vo.TaskLogVO{
-			ID:          log.ID,
-			TaskID:      log.TaskID,
-			TaskName:    displayName,
-			TaskDeleted: taskDeleted,
-			TaskType:    taskType,
-			Command:     string(log.Command),
-			Status:      log.Status,
-			Duration:    log.Duration,
-			StartTime:   log.StartTime,
-			EndTime:     log.EndTime,
-			CreatedAt:   log.CreatedAt,
-		}
+		row := vo.ToTaskLogVO(&log)
+		row.TaskName, row.TaskType, row.TaskDeleted = ResolveTaskLogInfo(taskPtr, &log)
+		result[i] = *row
 	}
 
 	return result, total

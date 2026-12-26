@@ -80,35 +80,30 @@ func (s *MiseService) fetchLiveLanguages() ([]MiseLanguage, error) {
 	// 每次执行完 mise ls 后，自动联动卸载调用产生的 Page Cache（内部限制仅在 Docker 环境生效）
 	memopt.DropMiseCacheAsync()
 
-	// 1. 尝试解析为数组格式 [{}, {}]
+	// mise 的不同版本可能返回数组，也可能按插件名分组。
 	var languages []MiseLanguage
-	if err := json.Unmarshal(output, &languages); err == nil {
-		s.enrichInstallDates(languages)
-		s.enrichSourceInfo(languages)
-		s.sortByInstallDate(languages)
-		return languages, nil
-	}
-
-	// 2. 如果失败，尝试解析为对象格式 {"node": [{}], "python": [{}]}
-	var langMap map[string][]MiseLanguage
-	if err := json.Unmarshal(output, &langMap); err == nil {
-		var result []MiseLanguage
-		for plugin, items := range langMap {
+	if err := json.Unmarshal(output, &languages); err != nil {
+		var groups map[string][]MiseLanguage
+		if err := json.Unmarshal(output, &groups); err != nil {
+			return nil, fmt.Errorf("解析 mise ls --installed --json 输出失败")
+		}
+		languages = make([]MiseLanguage, 0, len(groups))
+		for plugin, items := range groups {
 			for _, item := range items {
-				// 填充插件名称（对象格式中插件名通常是 key）
 				if item.Plugin == "" {
 					item.Plugin = plugin
 				}
-				result = append(result, item)
+				languages = append(languages, item)
 			}
 		}
-		s.enrichInstallDates(result)
-		s.enrichSourceInfo(result)
-		s.sortByInstallDate(result)
-		return result, nil
 	}
-
-	return nil, fmt.Errorf("解析 mise ls --installed --json 输出失败")
+	if len(languages) == 0 {
+		return []MiseLanguage{}, nil
+	}
+	s.enrichInstallDates(languages)
+	s.enrichSourceInfo(languages)
+	s.sortByInstallDate(languages)
+	return languages, nil
 }
 
 // Plugins 获取主流的 mise 插件列表 (固定返回以确保速度和稳定性)
