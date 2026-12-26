@@ -3,11 +3,10 @@ import { ref, onMounted } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
-import { Plus, Loader2, Terminal as TerminalIcon, X, AlertCircle, Boxes, Zap, Info } from 'lucide-vue-next'
+import { Plus, Loader2, Terminal as TerminalIcon, X, AlertCircle, Boxes, Zap } from 'lucide-vue-next'
 import { api, type MiseLanguage } from '@/api'
 import { toast } from 'vue-sonner'
 import XTerminal from '@/components/XTerminal.vue'
-import { useStorage } from '@vueuse/core'
 
 // Import components
 import RuntimeListTab from './components/RuntimeListTab.vue'
@@ -21,7 +20,6 @@ interface DisplayLanguage extends Omit<MiseLanguage, 'source'> {
 }
 
 const activeTab = ref('runtimes')
-const showExtensionTip = useStorage('baihu_show_mise_extension_tip', true)
 
 // Shared State
 const languages = ref<DisplayLanguage[]>([])
@@ -54,7 +52,7 @@ async function loadLanguages() {
             ...item,
             source: typeof item.source === 'object' ? (item.source.path || item.source.type || '-') : (item.source || '-'),
             isGlobal: !!item.is_global
-        })).sort((o1, o2) => (o1.installed_at || "").localeCompare(o2.installed_at || ""))
+        }))
     } catch (e) {
         toast.error('获取语言列表失败')
         errorMsg.value = String(e)
@@ -212,7 +210,7 @@ onMounted(() => {
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 shrink-0">
             <div>
                 <h2 class="text-xl sm:text-2xl font-bold tracking-tight">依赖管理</h2>
-                <p class="text-muted-foreground text-sm mt-0.5">管理编程语言及相关包依赖(Mise)</p>
+                <p class="text-muted-foreground text-sm mt-0.5">默认提供 Node.js 和 Python，其他运行时可通过「新增语言」安装。</p>
             </div>
 
             <div class="flex flex-row items-center justify-start sm:justify-end gap-2 shrink-0 w-full md:w-auto overflow-x-auto pb-1 sm:pb-0">
@@ -231,36 +229,6 @@ onMounted(() => {
                         </TabsTrigger>
                     </TabsList>
                 </Tabs>
-            </div>
-        </div>
-
-        <div class="flex flex-col gap-2.5 shrink-0">
-            <div
-                class="flex items-center gap-2.5 text-[13px] text-amber-600 dark:text-amber-500 bg-amber-500/10 px-4 py-2.5 rounded-lg border border-amber-500/20 leading-relaxed shadow-sm select-none">
-                <AlertCircle class="h-4 w-4 shrink-0" />
-                <span>
-                    <b class="font-bold">设为默认</b>：将选定版本设为系统全局默认 (mise use -g)，生效后所有未通过高级配置指定特定环境的任务将默认调用此环境。
-                </span>
-            </div>
-            <div v-if="showExtensionTip"
-                class="flex items-start sm:items-center justify-between gap-2.5 text-[13px] text-blue-600 dark:text-blue-500 bg-blue-500/10 px-4 py-2.5 rounded-lg border border-blue-500/20 leading-relaxed shadow-sm select-none">
-                <div class="flex items-start sm:items-center gap-2.5">
-                    <Info class="h-4 w-4 shrink-0 mt-0.5 sm:mt-0" />
-                    <div class="flex flex-col gap-1">
-                        <span>
-                            <b class="font-bold">扩展支持</b>：虽然本界面主要专注于编程语言环境，但 Mise 本质上也可以管理各类系统包和工具插件。若有需要，您可以直接在终端中执行命令安装其他依赖包，此处将会自动同步并展示您的最新环境。
-                        </span>
-                        <span class="text-blue-600/80 dark:text-blue-400/80">
-                            如果需要安装 apt 系统级底层依赖 (如 C++编译库、无头浏览器动态库等)，请参考 
-                            <a href="https://engigu.github.io/baihu-panel/guide/examples/linux-deps.html" target="_blank" class="underline hover:text-blue-600 dark:hover:text-blue-400 font-medium transition-colors">
-                                Linux 系统依赖处理
-                            </a>
-                        </span>
-                    </div>
-                </div>
-                <button @click="showExtensionTip = false" class="text-blue-500/60 hover:text-blue-500 transition-colors shrink-0 outline-none p-0.5 mt-0.5 sm:mt-0">
-                    <X class="h-4 w-4" />
-                </button>
             </div>
         </div>
 

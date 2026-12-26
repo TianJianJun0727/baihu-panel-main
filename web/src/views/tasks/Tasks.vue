@@ -7,7 +7,6 @@ import TaskDialog from './TaskDialog.vue'
 import RepoDialog from './RepoDialog.vue'
 import LogViewer from '@/views/history/LogViewer.vue'
 import XTerminal from '@/components/XTerminal.vue'
-import Tags from '@/views/tags/Tags.vue'
 import TaskHeader from './components/TaskHeader.vue'
 import TaskList from './components/TaskList.vue'
 import FloatingBatchBar from './components/FloatingBatchBar.vue'
@@ -733,14 +732,6 @@ useEventBus(['task_running', 'task_queued', 'task_success', 'task_failed', 'task
 })
 
 
-watch(() => route.query.tab, (tab, previous) => {
-  if (previous === 'tags' && tab !== 'tags') {
-    filterName.value = String(route.query.keyword || '')
-    currentPage.value = 1
-    loadTasks()
-  }
-})
-
 watch(() => route.query.enabled, (newVal: any) => {
   filterEnabled.value = newVal !== undefined ? String(newVal) : undefined
   currentPage.value = 1
@@ -759,11 +750,7 @@ watch(() => route.query.type, (newVal: any) => {
 </script>
 
 <template>
-  <section v-if="route.query.tab === 'tags'" class="space-y-4">
-    <RouterLink to="/tasks" class="text-sm text-primary hover:underline">← 返回任务管理</RouterLink>
-    <Tags />
-  </section>
-  <div v-else class="space-y-6">
+  <div class="space-y-6">
     <!-- 顶部工具栏与过滤器子组件 -->
     <TaskHeader
       v-model:filter-name="filterName"

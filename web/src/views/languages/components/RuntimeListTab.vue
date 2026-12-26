@@ -105,7 +105,7 @@ const filteredLanguages = computed(() => {
                             <!-- 基本信息 -->
                             <div class="min-w-0">
                                 <div class="flex items-center gap-2">
-                                    <span class="font-bold capitalize truncate text-sm sm:text-base text-foreground">{{ lang.plugin }}</span>
+                                    <span class="font-bold capitalize truncate text-sm sm:text-base text-foreground">{{ lang.plugin === 'node' ? 'Node.js' : lang.plugin }}</span>
                                     <Badge v-if="lang.isGlobal" variant="secondary"
                                         class="bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20 text-[10px] h-4.5 px-1.5 font-medium shrink-0">
                                         默认

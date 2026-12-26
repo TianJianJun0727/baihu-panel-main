@@ -137,7 +137,6 @@ function blurActive() {
 
     <!-- 右侧操作与筛选 -->
     <div class="flex flex-row items-center flex-wrap gap-2 w-full xl:w-auto xl:ml-auto xl:justify-end">
-      <RouterLink to="/tasks?tab=tags" class="inline-flex items-center text-xs gap-1 text-muted-foreground hover:text-primary"><Tag class="size-4" />标签管理</RouterLink>
       <!-- 搜索与标签 -->
       <div class="flex flex-row items-center gap-2 w-full sm:flex-1 xl:flex-none xl:w-auto text-sm">
         <div class="relative flex-1 xl:flex-none xl:w-[240px] group">

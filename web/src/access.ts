@@ -10,5 +10,5 @@ export const canEdit = computed(() => isAdmin.value || currentMember.value?.role
 export function canVisit(path: string) {
   if (isAdmin.value) return true
   if (['/tasks', '/history', '/settings'].includes(path)) return true
-  return canEdit.value && ['/editor', '/environments'].includes(path)
+  return canEdit.value && ['/editor', '/environments', '/tags'].includes(path)
 }

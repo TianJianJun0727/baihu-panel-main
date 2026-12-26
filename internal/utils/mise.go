@@ -135,8 +135,8 @@ type miseInstalledItem struct {
 
 // ListMiseInstalledVersions 获取指定语言已安装的所有版本列表
 func ListMiseInstalledVersions(language string) ([]string, error) {
-	// 执行 mise ls <language> --json 命令结构化获取版本
-	cmd := exec.Command("mise", "ls", language, "--json")
+	// 执行 mise ls --installed <language> --json 命令结构化获取版本
+	cmd := exec.Command("mise", "ls", "--installed", language, "--json")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return nil, err

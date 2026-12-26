@@ -68,14 +68,13 @@ func (s *MiseService) Sync() error {
 // fetchLiveLanguages 实时从系统检测 mise 语言列表
 func (s *MiseService) fetchLiveLanguages() ([]MiseLanguage, error) {
 	// 使用 --json 获取格式化数据
-	cmd := exec.Command("mise", "ls", "--json")
+	cmd := exec.Command("mise", "ls", "--installed", "--json")
 	// 继承父进程环境变量
-	cmd.Env = os.Environ()
-	cmd.Env = append(cmd.Env, "MISE_NO_COLOR=1", "TERM=dumb")
+	cmd.Env = append(os.Environ(), "MISE_NO_COLOR=1", "TERM=dumb")
 
 	output, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("mise ls --json 运行失败: %w", err)
+		return nil, fmt.Errorf("mise ls --installed --json 运行失败: %w", err)
 	}
 
 	// 每次执行完 mise ls 后，自动联动卸载调用产生的 Page Cache（内部限制仅在 Docker 环境生效）
@@ -109,7 +108,7 @@ func (s *MiseService) fetchLiveLanguages() ([]MiseLanguage, error) {
 		return result, nil
 	}
 
-	return nil, fmt.Errorf("解析 mise ls --json 输出失败")
+	return nil, fmt.Errorf("解析 mise ls --installed --json 输出失败")
 }
 
 // Plugins 获取主流的 mise 插件列表 (固定返回以确保速度和稳定性)
@@ -127,7 +126,7 @@ func (s *MiseService) Versions(plugin string) ([]string, error) {
 
 	// 只获取最新版本列表
 	cmd := exec.Command("mise", "ls-remote", plugin)
-	cmd.Env = append(cmd.Env, "MISE_NO_COLOR=1", "TERM=dumb")
+	cmd.Env = append(os.Environ(), "MISE_NO_COLOR=1", "TERM=dumb")
 	output, err := cmd.CombinedOutput()
 
 	if err != nil && len(output) == 0 {

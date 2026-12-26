@@ -20,12 +20,16 @@ import (
 )
 
 type App struct {
-	Config *services.AppConfig
-	Router *gin.Engine
+	runtimeDir string
+	Config     *services.AppConfig
+	Router     *gin.Engine
 }
 
 func New() *App {
 	app := InitBasic()
+	if err := installDefaultRuntimes(app.runtimeDir); err != nil {
+		logger.Warnf("[Languages] 默认运行时初始化失败，请检查 Mise 和网络连接: %v", err)
+	}
 	app.initRouter()
 
 	// 启动系统级后台定时任务调度器
@@ -66,7 +70,7 @@ func InitBasic() *App {
 		// Windows 平台下强校验 pwsh.exe 是否存在
 		windows.VerifyPwsh()
 
-		app := &App{}
+		app := &App{runtimeDir: configureRuntimes()}
 		memopt.Init()
 		utils.InitSecretKey()
 

@@ -48,7 +48,7 @@ const router = createRouter({
         { path: 'tasks', name: 'tasks', component: () => canEdit.value ? import('@/views/tasks/Tasks.vue') : import('@/views/tasks/ReadOnlyTasks.vue') },
         { path: 'editor', name: 'editor', component: () => import('@/views/editor/Editor.vue') },
         { path: 'environments', name: 'environments', component: () => import('@/views/environments/Environments.vue') },
-        { path: 'tags', redirect: '/tasks?tab=tags' },
+        { path: 'tags', name: 'tags', component: () => import('@/views/tags/Tags.vue') },
         { path: 'dependencies', name: 'dependencies', component: () => import('@/views/dependencies/Dependencies.vue') },
         { path: 'languages', name: 'languages', component: () => import('@/views/languages/Languages.vue') },
         { path: 'history', name: 'history', component: () => import('@/views/history/History.vue') },
@@ -80,6 +80,7 @@ router.beforeEach(async (to, _from, next) => {
   // 检查是否需要认证
   if (to.matched.some(record => record.meta.requiresAuth)) {
     if (isAuthenticated) {
+      if (to.name === 'tasks' && to.query.tab === 'tags') return next('/tags')
       if (!canVisit(to.path.replace(/\/$/, ''))) return next('/tasks')
       next()
     } else {

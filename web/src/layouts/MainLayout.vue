@@ -3,7 +3,7 @@ import { currentMember, roles, isAdmin, canVisit } from '@/access'
 import { ref, onMounted } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { resetAuthCache } from '@/router'
-import { LayoutDashboard, ListTodo, FileCode, Settings, LogOut, ScrollText, Terminal, Variable, KeyRound, Menu, X, Globe, Bell, Activity } from 'lucide-vue-next'
+import { LayoutDashboard, ListTodo, FileCode, Settings, LogOut, ScrollText, Terminal, Variable, Tags, KeyRound, Menu, X, Globe, Bell, Activity } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import SystemNotice from '@/components/SystemNotice.vue'
@@ -19,6 +19,7 @@ const navItems: Array<{ to: string; icon: any; label: string; exact: boolean; ba
   { to: '/editor', icon: FileCode, label: '脚本编辑', exact: false },
   { to: '/history', icon: ScrollText, label: '执行日志', exact: true },
   { to: '/environments', icon: Variable, label: '环境变量', exact: true },
+  { to: '/tags', icon: Tags, label: '标签管理', exact: true },
   { to: '/languages', icon: Globe, label: '依赖管理', exact: true },
   { to: '/terminal', icon: Terminal, label: '在线终端', exact: true },
   { to: '/notify', icon: Bell, label: '通知管理', exact: true },
