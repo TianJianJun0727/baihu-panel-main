@@ -106,7 +106,6 @@ type ExecutionResult struct {
 }
 
 // SchedulerEventHandler 调度器事件处理器（标准接口）
-// 主服务端和 Agent 端通过实现不同的 Handler 来处理事件
 type SchedulerEventHandler interface {
 	// OnTaskScheduled 任务被调度（加入队列）时触发
 	OnTaskScheduled(req *ExecutionRequest)
@@ -114,7 +113,6 @@ type SchedulerEventHandler interface {
 	// OnTaskExecuting 任务准备开始执行时触发
 	// 返回 stdout/stderr 写入器用于实时日志推送
 	// 主服务端：返回 TinyLog 写入器（写入本地文件）
-	// Agent 端：返回 WebSocket 写入器（实时推送到主服务）
 	OnTaskExecuting(req *ExecutionRequest) (stdout, stderr io.Writer, err error)
 
 	// OnTaskStarted 任务实际开始运行（已经过了队列等待和速率限制）
@@ -122,7 +120,6 @@ type SchedulerEventHandler interface {
 
 	// OnTaskCompleted 任务执行完成时触发
 	// 主服务端：压缩日志、更新数据库、清理旧日志
-	// Agent 端：通过 WebSocket 发送执行结果到主服务
 	OnTaskCompleted(req *ExecutionRequest, result *ExecutionResult)
 
 	// OnTaskFailed 任务执行失败时触发
@@ -189,7 +186,7 @@ type WorkerStatus struct {
 	Duration  int64  `json:"duration,omitempty"`   // 已运行时长 (秒)
 }
 
-// Scheduler 统一调度器（独立组件，可在主服务和 Agent 中复用）
+// Scheduler 统一调度器
 // 调度器本身只负责队列管理和任务调度，具体的执行逻辑和事件处理由 Handler 实现
 type Scheduler struct {
 	config       SchedulerConfig

@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import AppTaskRow from './rows/AppTaskRow.vue'
 import NormalTaskRow from './rows/NormalTaskRow.vue'
 import RepoTaskRow from './rows/RepoTaskRow.vue'
 import { Checkbox } from '@/components/ui/checkbox'
-import { ArrowUpDown, ArrowUp, ArrowDown, GitBranch, Terminal, Package } from 'lucide-vue-next'
-import type { Task, Agent, AppUpdateInfo } from '@/api'
+import { ArrowUpDown, ArrowUp, ArrowDown, GitBranch, Terminal } from 'lucide-vue-next'
+import type { Task } from '@/api'
 import { TASK_TYPE } from '@/constants'
 
 const props = withDefaults(defineProps<{
@@ -18,16 +17,13 @@ const props = withDefaults(defineProps<{
   order: string
   executingTaskId?: string | null
   stoppingTaskId?: string | null
-  agentMap: Record<string, Agent>
   selectedIds?: string[]
   isAllSelected?: boolean
   isIndeterminate?: boolean
-  updateMap?: Record<string, AppUpdateInfo>
 }>(), {
   selectedIds: () => [],
   isAllSelected: false,
   isIndeterminate: false,
-  updateMap: () => ({})
 })
 
 const hasSelection = computed(() => (props.selectedIds?.length || 0) > 0)
@@ -38,19 +34,14 @@ const emit = defineEmits<{
   'stopTask': [id: string]
   'viewLogs': [id: string]
   'openEditTask': [task: Task]
-  'openEditApp': [task: Task]
-  'uninstallApp': [task: Task]
-  'filterByApp': [appId: string]
   'toggleTask': [task: Task, enabled: boolean]
   'togglePin': [task: Task]
   'depInstall': [task: Task]
   'duplicateTask': [task: Task]
   'openExportDialog': [task: Task]
   'confirmDelete': [id: string]
-  'shareApp': [task: Task]
   'toggleSelect': [id: string]
   'toggleAll': []
-  'openAppDetail': [task: Task]
 }>()
 </script>
 
@@ -110,14 +101,9 @@ const emit = defineEmits<{
         <ArrowDown v-else class="h-3 w-3 text-primary shrink-0" />
       </span>
 
-      <span v-if="filterType !== TASK_TYPE.APP && !filterType?.startsWith('app:')" class="hidden md:inline-block w-24 lg:w-32 shrink-0">执行位置</span>
 
       <span class="flex-1 min-w-0 flex items-center gap-1.5 shrink-0 overflow-hidden whitespace-nowrap">
-        <template v-if="filterType === TASK_TYPE.APP || filterType?.startsWith('app:')">
-          <Package class="h-3.5 w-3.5 opacity-50 text-emerald-500 shrink-0" />
-          <span class="truncate">应用场景</span>
-        </template>
-        <template v-else-if="filterType === TASK_TYPE.REPO">
+        <template v-if="filterType === TASK_TYPE.REPO">
           <GitBranch class="h-3.5 w-3.5 opacity-50 shrink-0" />
           <span class="truncate">仓库地址</span>
         </template>
@@ -128,7 +114,7 @@ const emit = defineEmits<{
       </span>
 
       <span class="hidden lg:inline-block w-24 lg:w-28 shrink-0 whitespace-nowrap">
-        {{ filterType === TASK_TYPE.REPO ? '同步周期' : '定时规则' }}
+        {{ filterType === TASK_TYPE.REPO ? '同步周期' : '触发方式' }}
       </span>
 
       <span class="hidden md:flex w-28 lg:w-36 shrink-0 items-center gap-1 cursor-pointer select-none hover:text-foreground transition-colors whitespace-nowrap" @click="$emit('toggleSort', 'next_run')">
@@ -150,38 +136,13 @@ const emit = defineEmits<{
     <!-- 列表数据 -->
     <div class="divide-y text-sm">
       <div v-if="tasks.length === 0" class="text-sm text-muted-foreground text-center py-12">
-        暂无符合条件的任务或实体
+        暂无符合条件的任务
       </div>
       <div v-for="(task, index) in tasks" :key="task.id" class="w-full">
-        <!-- 业务场景 A: 白虎应用主实体 -->
-        <AppTaskRow
-          v-if="task.type === TASK_TYPE.APP"
-          :task="task"
-          :index="index"
-          :total="total"
-          :current-page="currentPage"
-          :page-size="pageSize"
-          :executing-task-id="executingTaskId"
-          :stopping-task-id="stoppingTaskId"
-          :agent-map="agentMap"
-          :selected="selectedIds.includes(task.id)"
-          :has-selection="hasSelection"
-          :update-info="updateMap[task.id] || null"
-          @run="$emit('runTask', $event)"
-          @stop="$emit('stopTask', $event)"
-          @view-logs="$emit('viewLogs', $event)"
-          @filter-by-app="$emit('filterByApp', $event)"
-          @edit-app="$emit('openEditApp', $event)"
-          @uninstall-app="$emit('uninstallApp', $event)"
-          @toggle-task="(t, val) => $emit('toggleTask', t, val)"
-          @share-app="$emit('shareApp', $event)"
-          @toggle-select="$emit('toggleSelect', $event)"
-          @open-detail="$emit('openAppDetail', $event)"
-        />
 
         <!-- 业务场景 B: Git 仓库同步任务 -->
         <RepoTaskRow
-          v-else-if="task.type === TASK_TYPE.REPO"
+          v-if="task.type === TASK_TYPE.REPO"
           :task="task"
           :index="index"
           :total="total"
@@ -189,7 +150,6 @@ const emit = defineEmits<{
           :page-size="pageSize"
           :executing-task-id="executingTaskId"
           :stopping-task-id="stoppingTaskId"
-          :agent-map="agentMap"
           :selected="selectedIds.includes(task.id)"
           :has-selection="hasSelection"
           @run="$emit('runTask', $event)"
@@ -214,7 +174,6 @@ const emit = defineEmits<{
           :page-size="pageSize"
           :executing-task-id="executingTaskId"
           :stopping-task-id="stoppingTaskId"
-          :agent-map="agentMap"
           :selected="selectedIds.includes(task.id)"
           :has-selection="hasSelection"
           @run="$emit('runTask', $event)"

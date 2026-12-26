@@ -24,10 +24,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func localWebhook(kind string, agent *string) bool {
-	return (kind == "" || kind == constant.TaskTypeNormal) && (agent == nil || *agent == "")
-}
-
 func webhookDigest(secret string) string {
 	sum := sha256.Sum256([]byte(secret))
 	return hex.EncodeToString(sum[:])
@@ -35,7 +31,7 @@ func webhookDigest(secret string) string {
 
 func (tc *TaskController) RotateWebhookSecret(c *gin.Context) {
 	secret := rand.Text()
-	res := database.DB.Model(&models.Task{}).Where("id = ? AND trigger_type = ? AND type = ? AND (agent_id IS NULL OR agent_id = '')", c.Param("id"), constant.TriggerTypeWebhook, constant.TaskTypeNormal).Update("webhook_hash", webhookDigest(secret))
+	res := database.DB.Model(&models.Task{}).Where("id = ? AND trigger_type = ? AND type = ?", c.Param("id"), constant.TriggerTypeWebhook, constant.TaskTypeNormal).Update("webhook_hash", webhookDigest(secret))
 	if res.Error != nil {
 		utils.Error(c, 500, "密钥保存失败")
 		return

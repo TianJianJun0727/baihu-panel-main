@@ -5,20 +5,16 @@ import { Button } from '@/components/ui/button'
 import Pagination from '@/components/Pagination.vue'
 import TaskDialog from './TaskDialog.vue'
 import RepoDialog from './RepoDialog.vue'
-import AgentSyncDialog from './AgentSyncDialog.vue'
-import ApplyDialog from '@/views/apps/ApplyDialog.vue'
 import LogViewer from '@/views/history/LogViewer.vue'
 import XTerminal from '@/components/XTerminal.vue'
 import TaskHeader from './components/TaskHeader.vue'
 import TaskList from './components/TaskList.vue'
-import AppDetailDrawer from '@/views/apps/AppDetailDrawer.vue'
 import FloatingBatchBar from './components/FloatingBatchBar.vue'
 import TaskBatchSettingsDialog from './components/dialogs/TaskBatchSettingsDialog.vue'
 import TaskDeleteDialog from './components/dialogs/TaskDeleteDialog.vue'
 import TaskExportDialog from './components/dialogs/TaskExportDialog.vue'
-import AppShareDialog from './components/dialogs/AppShareDialog.vue'
 import { X } from 'lucide-vue-next'
-import { api, type Agent, type Task, type TaskLog, type AppUpdateInfo } from '@/api'
+import { api, type Task, type TaskLog } from '@/api'
 import { toast } from 'vue-sonner'
 import { usePageSize } from '@/composables/usePageSize'
 import { useSelection } from '@/composables/useSelection'
@@ -27,7 +23,6 @@ import { useRouter, useRoute } from 'vue-router'
 import { TASK_TYPE, TASK_STATUS } from '@/constants'
 import { generateBaihuCommand } from '@/utils/repo-parser'
 import { decompressFromBase64 } from '@/utils/decompress'
-import { consumeSseStream } from '@/utils/sse'
 
 export interface TaskView {
   name: string
@@ -41,123 +36,10 @@ const route = useRoute()
 // 独立每页条数持久化
 const { pageSize: customPageSize, handlePageSizeChange: persistPageSize } = usePageSize('bhp_tasks_page_size', 10)
 
-// 核心列表与 Agent 数据
 const tasks = ref<Task[]>([])
-const agents = ref<Agent[]>([])
 const loading = ref(false)
 const currentPage = ref(1)
 const total = ref(0)
-
-// 应用更新检测（design/app-update-proposal.md P1：调度实体为更新中枢）
-const updateMap = ref<Record<string, AppUpdateInfo>>({})
-const showAppDetail = ref(false)
-const appDetailId = ref('')
-
-// 一键更新全部（P2 update-all：前端串行循环，不做聚合端点）
-const updatingAll = ref(false)
-const updateAllProgress = ref<{ done: number; total: number } | null>(null)
-// 停止批量更新：置位后当前应用结束即不再排队后续应用；
-// 已开始的更新在服务端会继续完成（断开 SSE 不中断服务端执行）
-const updateAllCancelRequested = ref(false)
-let updateAllController: AbortController | null = null
-
-function cancelUpdateAll() {
-  updateAllCancelRequested.value = true
-  updateAllController?.abort()
-}
-
-const updatableCount = computed(() =>
-  Object.values(updateMap.value).filter(u => u.updatable).length
-)
-
-async function loadUpdateMap() {
-  try {
-    const res = await api.apps.updates()
-    const map: Record<string, AppUpdateInfo> = {}
-    for (const info of res.updates || []) {
-      map[info.task_id] = info
-    }
-    updateMap.value = map
-  } catch { /* 检测失败静默降级，不影响列表 */ }
-}
-
-// 消费单个应用的更新 SSE 流，仅提取最终结果（无日志 UI）
-async function consumeUpdateStreamOnce(appId: string, signal?: AbortSignal): Promise<'done' | 'conflict' | 'error'> {
-  let outcome: 'done' | 'conflict' | 'error' = 'error'
-  try {
-    await consumeSseStream(
-      `/api/v1/apps/${appId}/update?stream=true`,
-      { skip_setup: false, force_setup: false },
-      {
-        onDone: () => { outcome = 'done' },
-        onConflict: () => { outcome = 'conflict' }
-        // onError：维持默认 'error'，无需回调
-      },
-      signal
-    )
-  } catch { /* HTTP 错误/网络中断（含主动停止）按失败处理 */ }
-  return outcome
-}
-
-async function updateAllApps() {
-  const targets = Object.values(updateMap.value).filter(u => u.updatable)
-  if (!targets.length || updatingAll.value) return
-
-  updatingAll.value = true
-  updateAllCancelRequested.value = false
-  updateAllProgress.value = { done: 0, total: targets.length }
-  let success = 0
-  let conflict = 0
-  let failed = 0
-  let stopped = false
-  const conflictNames: string[] = []
-
-  for (const info of targets) {
-    updateAllController = new AbortController()
-    const outcome = await consumeUpdateStreamOnce(info.task_id, updateAllController.signal)
-    if (updateAllCancelRequested.value) {
-      // 主动停止：被中断应用的更新服务端会继续完成，不计入本轮统计
-      stopped = true
-      break
-    }
-    if (outcome === 'done') {
-      success++
-    } else if (outcome === 'conflict') {
-      conflict++
-      conflictNames.push(info.app_name)
-    } else {
-      failed++
-    }
-    if (updateAllProgress.value) {
-      updateAllProgress.value = { ...updateAllProgress.value, done: updateAllProgress.value.done + 1 }
-    }
-  }
-
-  updatingAll.value = false
-  updateAllController = null
-  updateAllProgress.value = null
-
-  if (stopped) {
-    toast.info(`批量更新已停止：本轮已成功 ${success} 个；被中断应用与剩余应用未计入，请稍后刷新查看`)
-    await loadTasks()
-    return
-  }
-
-  const parts = [`成功 ${success}`]
-  if (conflict > 0) parts.push(`安全阀拦截 ${conflict}（${conflictNames.join('、')}，需补值后单独更新）`)
-  if (failed > 0) parts.push(`失败 ${failed}`)
-  if (success > 0 && conflict === 0 && failed === 0) {
-    toast.success(`全部更新完成：${parts.join('，')}`)
-  } else {
-    toast.warning(`批量更新结束：${parts.join('，')}`)
-  }
-  await loadTasks()
-}
-
-function openAppDetail(task: Task) {
-  appDetailId.value = task.id
-  showAppDetail.value = true
-}
 
 // 通用多选状态机
 const {
@@ -183,7 +65,6 @@ const filterName = ref('')
 const filterTags = ref('')
 const filterType = ref<string>('all')
 const filterSourceId = ref('')
-const filterAgentId = ref<string | null>(null)
 const filterEnabled = ref<string | undefined>(undefined)
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -192,23 +73,16 @@ const taskViews = ref<TaskView[]>([])
 
 // 弹窗状态
 const showTaskDialog = ref(false)
-const showAgentSyncDialog = ref(false)
 const showRepoDialog = ref(false)
-const showApplyDialog = ref(false)
 const showDeleteDialog = ref(false)
 const showBatchDeleteDialog = ref(false)
 const showBatchUpdateDialog = ref(false)
 const showExportDialog = ref(false)
-const showShareDialog = ref(false)
 const showTerminalDialog = ref(false)
 const showLogViewer = ref(false)
 
-const shareAppName = ref('')
-const shareYamlText = ref('')
-const shareAppInfo = ref<any>(null)
 
 const editingTask = ref<Partial<Task>>({})
-const editingMarketApp = ref<any>(null)
 const isEdit = ref(false)
 const deleteTaskId = ref<string | null>(null)
 const isDeleting = ref(false)
@@ -227,18 +101,6 @@ let durationTimer: ReturnType<typeof setInterval> | null = null
 let logBuffer: string[] = []
 let logFlushInterval: ReturnType<typeof setInterval> | null = null
 
-// Agent 映射表
-const agentMap = computed(() => {
-  const map: Record<string, Agent> = {}
-  agents.value.forEach((a: Agent) => { map[a.id] = a })
-  return map
-})
-
-const filterAgentName = computed(() => {
-  if (!filterAgentId.value) return ''
-  const agent = agentMap.value[filterAgentId.value]
-  return agent ? agent.name : `Agent #${filterAgentId.value}`
-})
 
 const displayLogContent = computed(() => {
   if (!logContent.value) return ''
@@ -255,14 +117,12 @@ async function loadTasks() {
       tags: filterTags.value || undefined,
       type: filterType.value === 'all' ? undefined : filterType.value,
       source_id: filterSourceId.value || undefined,
-      agent_id: filterAgentId.value || undefined,
       enabled: filterEnabled.value,
       sort_by: sortBy.value || undefined,
       order: order.value || undefined
     })
     tasks.value = res.data
     total.value = res.total
-    loadUpdateMap()
   } catch {
     toast.error('加载任务失败')
   } finally {
@@ -283,11 +143,6 @@ function handlePageSizeChange(newSize: number) {
   loadTasks()
 }
 
-async function loadAgents() {
-  try {
-    agents.value = await api.agents.list()
-  } catch { /* ignore */ }
-}
 
 function handleSearch() {
   if (searchTimer) clearTimeout(searchTimer)
@@ -333,13 +188,6 @@ function toggleSort(field: string) {
   loadTasks()
 }
 
-function clearAgentFilter() {
-  filterAgentId.value = null
-  router.replace({ query: {} })
-  currentPage.value = 1
-  clearSelection()
-  loadTasks()
-}
 
 function blurActiveElement() {
   if (document.activeElement instanceof HTMLElement) {
@@ -370,37 +218,6 @@ function openCreate() {
   }, 0)
 }
 
-function openCreateAgentSync() {
-  blurActiveElement()
-  showBatchUpdateDialog.value = false
-  editingTask.value = {
-    name: '',
-    remark: '',
-    type: TASK_TYPE.AGENT_SYNC_SCRIPT,
-    schedule: '0 0 4 * * *',
-    timeout: 30,
-    agent_id: undefined,
-    enabled: true,
-    clean_config: JSON.stringify({ type: 'count', keep: 30 }),
-    envs: '',
-    random_range: 0,
-    unified_config: JSON.stringify({
-      common: { task_concurrency: 0 },
-      agent_sync_script: {
-        clean_target: false,
-        sync_mode: 'hybrid',
-        debounce_delay: 8,
-        sync_on_online: true,
-        ignore_rules: ['.git/', 'node_modules/', '__pycache__/', '.idea/', '.vscode/', '*.log', '.DS_Store'],
-        dir_mappings: [{ source_path: '', target_path: '', remark: '' }]
-      }
-    })
-  }
-  isEdit.value = false
-  setTimeout(() => {
-    showAgentSyncDialog.value = true
-  }, 0)
-}
 
 function openCreateRepo() {
   blurActiveElement()
@@ -429,91 +246,11 @@ function openEdit(task: Task) {
   isEdit.value = true
   if (task.type === TASK_TYPE.REPO) {
     showRepoDialog.value = true
-  } else if (task.type === TASK_TYPE.AGENT_SYNC_SCRIPT) {
-    showAgentSyncDialog.value = true
   } else {
     showTaskDialog.value = true
   }
 }
 
-const editingAppTask = ref<Task | null>(null)
-
-watch(showApplyDialog, (val) => {
-  if (!val) {
-    editingAppTask.value = null
-    editingMarketApp.value = null
-  }
-})
-
-async function openEditApp(task: Task) {
-  editingAppTask.value = task
-  const cfg = getAppConfig(task)
-
-  try {
-    const detail = await api.apps.get(task.id)
-    const appInfo = (detail as any)?.app || {}
-    const manifest = (detail as any)?.manifest || {}
-
-    editingMarketApp.value = {
-      id: task.id,
-      name: task.name,
-      version: appInfo.version || cfg.version || '1.0.0',
-      description: task.remark || appInfo.description || cfg.description,
-      icon: appInfo.icon || cfg.icon,
-      manifest_path: appInfo.manifest_path || cfg.manifest_path,
-      manifest_raw: appInfo.manifest_raw || cfg.manifest_raw,
-      scenarios: manifest.scenarios || [],
-      env_schema: manifest.env_schema || [],
-      build_opts: cfg.build_opts || manifest.build_opts || null,
-      env_values: cfg.env_values || {},
-      current_scenario: cfg.current_scenario || appInfo.current_scenario || '',
-      schedule: task.schedule,
-      languages: appInfo.template?.languages || appInfo.languages || manifest.languages || task.languages || [],
-      tag: appInfo.template?.tag || appInfo.tag,
-      template: appInfo.template || manifest.template || cfg.template
-    }
-  } catch {
-    // 降级兜底直接从当前 task 内存获取
-    editingMarketApp.value = {
-      id: task.id,
-      name: task.name,
-      version: cfg.version || '1.0.0',
-      description: task.remark,
-      manifest_path: cfg.manifest_path,
-      manifest_url: cfg.manifest_url,
-      manifest_raw: cfg.manifest_raw,
-      scenarios: cfg.scenarios || [],
-      env_schema: cfg.env_schema || [],
-      build_opts: cfg.build_opts || null,
-      env_values: cfg.env_values || {},
-      current_scenario: cfg.current_scenario || '',
-      schedule: task.schedule,
-      languages: task.languages || [],
-      template: cfg.template
-    }
-  }
-  showApplyDialog.value = true
-}
-
-function getAppConfig(task: any) {
-  if (!task || !task.unified_config) return {}
-  try {
-    const unified = JSON.parse(task.unified_config)
-    return unified.app || {}
-  } catch { return {} }
-}
-
-function uninstallApp(task: Task) {
-  confirmDelete(task.id)
-}
-
-function filterByApp(sourceId: string) {
-  filterSourceId.value = sourceId
-  filterType.value = 'all'
-  filterTags.value = ''
-  filterName.value = ''
-  handleTypeChange(false)
-}
 
 function duplicateTask(task: Task) {
   const newTask = { ...task }
@@ -525,8 +262,6 @@ function duplicateTask(task: Task) {
   isEdit.value = false
   if (task.type === TASK_TYPE.REPO) {
     showRepoDialog.value = true
-  } else if (task.type === TASK_TYPE.AGENT_SYNC_SCRIPT) {
-    showAgentSyncDialog.value = true
   } else {
     showTaskDialog.value = true
   }
@@ -542,56 +277,6 @@ function openExportDialog(task: Task) {
   showExportDialog.value = true
 }
 
-async function openShareApp(task: Task) {
-  shareAppName.value = task.name
-  const cfg = getAppConfig(task)
-  let appData: any = {
-    id: (task as any).source_id?.replace(/^app:/, '') || task.id,
-    name: task.name,
-    version: cfg.version || '1.0.0',
-    description: task.remark || cfg.description,
-    icon: cfg.icon,
-    category: cfg.category,
-    author: cfg.author,
-    homepage: cfg.homepage
-  }
-  
-  // 1. 优先调用后端 API 获取经 FormatManifestYAML 规范重排后的权威 app.yaml
-  try {
-    const detail = await api.apps.get(task.id) as any
-    const rawYaml = detail?.manifest_raw || detail?.app?.manifest_raw
-    if (detail?.app) {
-      appData = { ...appData, ...detail.app }
-    }
-    if (rawYaml) {
-      shareYamlText.value = rawYaml
-      shareAppInfo.value = appData
-      showShareDialog.value = true
-      return
-    }
-  } catch (err) {
-    console.warn('从后端 API 获取 App 权威 Manifest 失败，降级读取内存结构', err)
-  }
-
-  // 2. 降级兜底：从任务内存的 unified_config 中获取 manifest_raw
-  let rawYaml = ''
-  if (task.unified_config) {
-    try {
-      const unified = JSON.parse(task.unified_config)
-      if (unified.app && unified.app.manifest_raw) {
-        rawYaml = unified.app.manifest_raw
-      }
-    } catch {}
-  }
-
-  if (rawYaml) {
-    shareYamlText.value = rawYaml
-    shareAppInfo.value = appData
-    showShareDialog.value = true
-  } else {
-    toast.error('未找到该应用的 manifest_raw 原始配置文件')
-  }
-}
 
 function copyCommandText() {
   if (!exportCommandText.value) return
@@ -610,18 +295,12 @@ function confirmBatchDelete() {
   showBatchDeleteDialog.value = true
 }
 
-async function deleteTask(deleteFiles: boolean, cleanEnvs: boolean = true) {
+async function deleteTask(deleteFiles: boolean) {
   if (!deleteTaskId.value || isDeleting.value) return
   isDeleting.value = true
-  const targetTask = tasks.value.find(t => t.id === deleteTaskId.value)
   try {
-    if (targetTask && targetTask.type === TASK_TYPE.APP) {
-      await api.apps.remove(targetTask.id, deleteFiles, cleanEnvs)
-      toast.success('应用及其关联资源已成功卸载')
-    } else {
       await api.tasks.delete(deleteTaskId.value, { delete_files: deleteFiles })
       toast.success('任务已删除')
-    }
     await loadTasks()
     showDeleteDialog.value = false
     deleteTaskId.value = null
@@ -645,7 +324,6 @@ async function batchDeleteTasks() {
         name: filterName.value || undefined,
         tags: filterTags.value || undefined,
         type: filterType.value === 'all' ? undefined : filterType.value,
-        agent_id: filterAgentId.value || undefined
       })
       toast.success(`成功删除 ${res.count} 个任务`)
     }
@@ -681,7 +359,6 @@ const currentQueryFilter = computed(() => ({
   name: filterName.value || undefined,
   tags: filterTags.value || undefined,
   type: filterType.value === 'all' ? undefined : filterType.value,
-  agent_id: filterAgentId.value || undefined
 }))
 
 const stoppingTaskId = ref<string | null>(null)
@@ -765,7 +442,7 @@ async function loadViewsFromSettings() {
     const val = res['task_views']
     if (val) {
       taskViews.value = JSON.parse(val)
-      if (!route.query.agent_id && !route.query.keyword && !route.query.name && !route.query.tag && !route.query.type && route.query.enabled === undefined) {
+      if (!route.query.keyword && !route.query.name && !route.query.tag && !route.query.type && route.query.enabled === undefined) {
         const defaultView = taskViews.value.find((v: any) => v.isDefault)
         if (defaultView) {
           applyViewWithoutSearch(defaultView)
@@ -783,7 +460,6 @@ async function saveView(name: string) {
     query: {
       name: filterName.value,
       tags: filterTags.value,
-      agent_id: filterAgentId.value,
       type: filterType.value,
       sort_by: sortBy.value,
       order: order.value
@@ -836,7 +512,6 @@ async function toggleDefaultView(index: number) {
 function applyViewWithoutSearch(view: any) {
   filterName.value = view.query.name || ''
   filterTags.value = view.query.tags || ''
-  filterAgentId.value = view.query.agent_id || null
   filterType.value = view.query.type || 'all'
   sortBy.value = view.query.sort_by || 'created_at'
   order.value = view.query.order || 'desc'
@@ -1023,13 +698,10 @@ async function handleStopTask() {
 }
 
 onMounted(async () => {
-  await loadAgents()
-  const agentIdParam = route.query.agent_id
-  if (agentIdParam) filterAgentId.value = String(agentIdParam)
   const keywordParam = route.query.keyword || route.query.name
   if (keywordParam) filterName.value = String(keywordParam)
   const typeParam = route.query.type
-  if (typeParam && (typeParam === 'all' || typeParam === TASK_TYPE.NORMAL || typeParam === TASK_TYPE.REPO || typeParam === TASK_TYPE.APP || typeParam === TASK_TYPE.AGENT_SYNC_SCRIPT || String(typeParam).startsWith('app:'))) {
+  if (typeParam && (typeParam === 'all' || typeParam === TASK_TYPE.NORMAL || typeParam === TASK_TYPE.REPO)) {
     filterType.value = String(typeParam)
   }
   const tagParam = route.query.tag
@@ -1059,11 +731,6 @@ useEventBus(['task_running', 'task_queued', 'task_success', 'task_failed', 'task
   }
 })
 
-watch(() => route.query.agent_id, (newVal: any) => {
-  filterAgentId.value = newVal ? String(newVal) : null
-  currentPage.value = 1
-  loadTasks()
-})
 
 watch(() => route.query.enabled, (newVal: any) => {
   filterEnabled.value = newVal !== undefined ? String(newVal) : undefined
@@ -1072,7 +739,7 @@ watch(() => route.query.enabled, (newVal: any) => {
 })
 
 watch(() => route.query.type, (newVal: any) => {
-  if (newVal && (newVal === 'all' || newVal === TASK_TYPE.NORMAL || newVal === TASK_TYPE.REPO || newVal === TASK_TYPE.APP || newVal === TASK_TYPE.AGENT_SYNC_SCRIPT || String(newVal).startsWith('app:'))) {
+  if (newVal && (newVal === 'all' || newVal === TASK_TYPE.NORMAL || newVal === TASK_TYPE.REPO)) {
     filterType.value = String(newVal)
   } else if (!newVal) {
     filterType.value = 'all'
@@ -1089,26 +756,17 @@ watch(() => route.query.type, (newVal: any) => {
       v-model:filter-name="filterName"
       v-model:filter-tags="filterTags"
       v-model:filter-type="filterType"
-      :filter-agent-id="filterAgentId"
-      :filter-agent-name="filterAgentName"
       :task-views="taskViews"
       :loading="loading"
-      :updatable-count="updatableCount"
-      :updating-all="updatingAll"
-      :update-all-progress="updateAllProgress"
       @search="handleSearch"
       @type-change="handleTypeChange"
       @refresh="loadTasks"
-      @clear-agent-filter="clearAgentFilter"
       @open-create-task="openCreate"
-      @open-create-agent-sync="openCreateAgentSync"
       @open-create-repo="openCreateRepo"
       @apply-view="applyView"
       @toggle-default-view="toggleDefaultView"
       @delete-view="deleteView"
       @save-view="saveView"
-      @update-all="updateAllApps"
-      @cancel-update-all="cancelUpdateAll"
     />
 
     <!-- 列表主体容器 -->
@@ -1122,29 +780,22 @@ watch(() => route.query.type, (newVal: any) => {
       :order="order"
       :executing-task-id="executingTaskId"
       :stopping-task-id="stoppingTaskId"
-      :agent-map="agentMap"
       :selected-ids="selectedIds"
       :is-all-selected="isAllSelected"
       :is-indeterminate="isIndeterminate"
-      :update-map="updateMap"
       @toggle-sort="toggleSort"
       @run-task="runTask"
       @stop-task="handleStopTaskById"
       @view-logs="viewLogs"
       @open-edit-task="openEdit"
-      @open-edit-app="openEditApp"
-      @uninstall-app="uninstallApp"
-      @filter-by-app="filterByApp"
       @toggle-task="toggleTask"
       @toggle-pin="togglePin"
       @dep-install="handleTaskDepInstall"
       @duplicate-task="duplicateTask"
       @open-export-dialog="openExportDialog"
       @confirm-delete="confirmDelete"
-      @share-app="openShareApp"
       @toggle-select="toggleSelect"
       @toggle-all="toggleAll"
-      @open-app-detail="openAppDetail"
     >
       <template #pagination>
         <!-- 分页 (支持自定义每页条数) -->
@@ -1186,8 +837,6 @@ watch(() => route.query.type, (newVal: any) => {
     <!-- 普通任务弹窗 -->
     <TaskDialog v-model:open="showTaskDialog" :task="editingTask" :is-edit="isEdit" :is-batch="showBatchUpdateDialog" @saved="loadTasks" />
 
-    <!-- Agent 脚本同步弹窗 -->
-    <AgentSyncDialog v-model:open="showAgentSyncDialog" :task="editingTask" :is-edit="isEdit" @saved="loadTasks" />
 
     <!-- 仓库同步弹窗 -->
     <RepoDialog v-model:open="showRepoDialog" :task="editingTask" :is-edit="isEdit" :is-batch="showBatchUpdateDialog" @saved="loadTasks" />
@@ -1221,20 +870,6 @@ watch(() => route.query.type, (newVal: any) => {
       @copy="copyCommandText"
     />
 
-    <!-- 分享 / 导出 app.yaml 配置文件弹窗 -->
-    <AppShareDialog
-      v-model:open="showShareDialog"
-      :app="shareAppInfo"
-      :app-name="shareAppName"
-      :yaml-content="shareYamlText"
-    />
-
-    <!-- 应用详情与更新抽屉（更新中枢，design/app-update-proposal.md §9） -->
-    <AppDetailDrawer
-      v-model:open="showAppDetail"
-      :app-id="appDetailId"
-      @updated="loadTasks"
-    />
 
     <!-- 依赖补全终端 -->
     <Dialog v-model:open="showTerminalDialog">
@@ -1251,13 +886,5 @@ watch(() => route.query.type, (newVal: any) => {
       </DialogContent>
     </Dialog>
 
-    <!-- 应用重新配置与编辑弹窗 -->
-    <ApplyDialog
-      v-model:open="showApplyDialog"
-      :target-app="editingMarketApp"
-      :task="editingAppTask"
-      mode="edit_task"
-      @success="loadTasks"
-    />
   </div>
 </template>

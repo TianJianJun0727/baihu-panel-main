@@ -13,7 +13,7 @@ import TaskLangConfig from './components/TaskLangConfig.vue'
 import { Globe, GitBranch, Shield, Zap, Download, AlertCircle, Terminal, Search, ChevronDown, X } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { api, type Task, type RepoConfig, type Agent } from '@/api'
+import { api, type Task, type RepoConfig } from '@/api'
 import { TASK_TYPE } from '@/constants'
 import { toast } from 'vue-sonner'
 import { cn } from '@/lib/utils'
@@ -67,8 +67,6 @@ const repoConfig = ref<RepoConfig>({
   repo_dir_name: ''
 })
 
-const allAgents = ref<Agent[]>([])
-const selectedAgentId = ref<string>('local')
 
 
 const autoAddCron = computed({
@@ -267,9 +265,7 @@ watch(() => props.open, async (val: boolean) => {
     }
     
     // 仓库任务暂时仅支持本地执行
-    selectedAgentId.value = 'local'
-    // 加载 Agent 列表
-    await loadAgents()
+    await loadRepoTasks()
     // 加载通知配置
     await notificationConfigRef.value?.loadConfig(props.isEdit ? props.task?.id : undefined)
   }
@@ -279,13 +275,10 @@ const allRepoTasks = ref<Task[]>([])
 const selectedBatchRepoIds = ref<string[]>([])
 const repoSearchQuery = ref('')
 
-async function loadAgents() {
+async function loadRepoTasks() {
   try {
-    const [agents, repoListRes] = await Promise.all([
-      api.agents.list(),
-      props.isBatch ? api.tasks.list({ type: 'repo', page: 1, page_size: 9999 }) : Promise.resolve({ data: [] })
-    ])
-    allAgents.value = agents
+    const repoListRes = await (      props.isBatch ? api.tasks.list({ type: 'repo', page: 1, page_size: 9999 }) : Promise.resolve({ data: [] })
+)
     if (repoListRes && repoListRes.data) {
       allRepoTasks.value = repoListRes.data.filter((t: any) => t.type === TASK_TYPE.REPO || t.type === 'repo')
     }
@@ -346,7 +339,6 @@ async function save() {
 
     form.value.unified_config = JSON.stringify(existingConfig)
     form.value.command = `[${repoConfig.value.source_type}] ${repoConfig.value.source_url}`
-    form.value.agent_id = selectedAgentId.value === 'local' ? null : selectedAgentId.value
     if (props.isBatch) {
       const update_fields: any = {}
       if (selectedLangs.value.length > 0) {
@@ -558,9 +550,8 @@ async function save() {
                 <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
                   <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-bold">目标路径</Label>
                   <div class="sm:col-span-3">
-                    <DirTreeSelect v-if="selectedAgentId === 'local'" :model-value="repoConfig.target_path || ''"
+                    <DirTreeSelect :model-value="repoConfig.target_path || ''"
                       @update:model-value="v => repoConfig.target_path = v" class="h-9" />
-                    <Input v-else v-model="repoConfig.target_path" placeholder="Agent 上的目标路径" class="h-9 bg-muted/30 border-muted-foreground/20" />
                   </div>
                 </div>
 
@@ -686,7 +677,7 @@ async function save() {
             </section>
 
             <!-- 运行环境 Section -->
-            <section v-if="selectedAgentId === 'local'" class="space-y-4">
+            <section class="space-y-4">
               <div class="flex items-center gap-2 mb-1">
                 <div class="h-4 w-1 bg-primary rounded-full" />
                 <h3 class="text-sm font-bold text-foreground">运行环境</h3>

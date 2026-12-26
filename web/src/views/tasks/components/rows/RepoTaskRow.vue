@@ -10,13 +10,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import {
   Play,
-  Square, Pencil, Trash2, ScrollText, GitBranch, Terminal, Monitor, Loader2, Wifi, WifiOff,
+  Square, Pencil, Trash2, ScrollText, GitBranch, Terminal, Loader2,
   Zap, ZapOff, Copy, Pin, PinOff, MoreHorizontal
 } from 'lucide-vue-next'
 import StatusDot from '@/components/StatusDot.vue'
 import TextOverflow from '@/components/TextOverflow.vue'
-import type { Task, Agent } from '@/api'
-import { AGENT_STATUS, TASK_TYPE, TASK_TYPE_CONFIG } from '@/constants'
+import type { Task } from '@/api'
+import { TASK_TYPE, TASK_TYPE_CONFIG } from '@/constants'
 import { formatDateTime } from '@/utils/date'
 
 const props = defineProps<{
@@ -27,7 +27,6 @@ const props = defineProps<{
   pageSize: number
   executingTaskId?: string | null
   stoppingTaskId?: string | null
-  agentMap: Record<string, Agent>
   selected?: boolean
   hasSelection?: boolean
 }>()
@@ -45,17 +44,6 @@ const emit = defineEmits<{
   'toggleSelect': [id: string]
 }>()
 
-function getExecutorName(task: Task): string {
-  if (!task.agent_id) return '本地'
-  const agent = props.agentMap[task.agent_id]
-  return agent ? agent.name : `Agent #${task.agent_id}`
-}
-
-function getExecutorStatus(task: Task): 'local' | 'online' | 'offline' {
-  if (!task.agent_id) return 'local'
-  const agent = props.agentMap[task.agent_id]
-  return agent?.status === AGENT_STATUS.ONLINE ? 'online' : 'offline'
-}
 
 function getRepoConfig(task: Task) {
   if (!task || !task.unified_config) return {}
@@ -125,14 +113,6 @@ function getRepoConfig(task: Task) {
         </div>
       </div>
 
-      <span class="hidden md:flex w-24 lg:w-32 shrink-0 items-center gap-1 text-xs" :title="getExecutorName(task)">
-        <Monitor v-if="!task.agent_id" class="h-3 w-3 text-muted-foreground" />
-        <template v-else>
-          <Wifi v-if="getExecutorStatus(task) === 'online'" class="h-3 w-3 text-green-500" />
-          <WifiOff v-else class="h-3 w-3 text-muted-foreground" />
-        </template>
-        <span class="truncate">{{ getExecutorName(task) }}</span>
-      </span>
 
       <code class="flex-1 min-w-0 text-muted-foreground truncate text-xs bg-muted/40 px-2 py-1 rounded">
         <TextOverflow :text="getRepoConfig(task).source_url || task.command" title="仓库地址" class="truncate" />

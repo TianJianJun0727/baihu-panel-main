@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import TagInput from '@/components/TagInput.vue'
@@ -11,11 +11,11 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  DropdownMenuSeparator,
+
 } from '@/components/ui/dropdown-menu'
 import {
-  Search, Tag, ChevronDown, RefreshCw, Plus, GitBranch, Terminal, Package,
-  Pin, X, Server, Loader2, Layers, FolderSync, ArrowUpCircle, Square
+  Search, Tag, ChevronDown, RefreshCw, Plus, GitBranch, Terminal,
+  Pin, X, Loader2, Layers
 } from 'lucide-vue-next'
 import { TASK_TYPE, TASK_TYPE_CONFIG } from '@/constants'
 import type { TaskView } from '../Tasks.vue'
@@ -24,13 +24,8 @@ const props = defineProps<{
   filterName: string
   filterTags: string
   filterType: string
-  filterAgentId: string | null
-  filterAgentName: string
   taskViews: TaskView[]
   loading: boolean
-  updatableCount?: number
-  updatingAll?: boolean
-  updateAllProgress?: { done: number; total: number } | null
 }>()
 
 const emit = defineEmits<{
@@ -40,19 +35,15 @@ const emit = defineEmits<{
   'search': []
   'typeChange': []
   'refresh': []
-  'clearAgentFilter': []
   'openCreateTask': []
-  'openCreateAgentSync': []
   'openCreateRepo': []
   'applyView': [view: TaskView]
   'toggleDefaultView': [index: number]
   'deleteView': [index: number]
   'saveView': [name: string]
-  'updateAll': []
-  'cancelUpdateAll': []
 }>()
 
-const router = useRouter()
+
 const newViewName = ref('')
 const isSavingView = ref(false)
 
@@ -79,7 +70,7 @@ function blurActive() {
         <PopoverTrigger as-child>
           <div class="flex items-center gap-2 cursor-pointer group w-fit">
             <h2 class="text-xl sm:text-2xl font-bold tracking-tight">
-              {{ filterType === TASK_TYPE.REPO ? '仓库同步' : (filterType === TASK_TYPE.APP ? '已装应用' : (filterType === TASK_TYPE.AGENT_SYNC_SCRIPT ? 'Agent 脚本同步' : '调度实体')) }}
+              {{ filterType === TASK_TYPE.REPO ? '仓库同步' : '任务管理' }}
             </h2>
             <div class="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-muted/50 group-hover:bg-primary/10 transition-colors border border-transparent group-hover:border-primary/20">
               <span class="text-[10px] font-bold text-muted-foreground group-hover:text-primary uppercase tracking-wider">视图</span>
@@ -173,40 +164,6 @@ function blurActive() {
 
       <div class="flex items-center gap-1.5 w-full sm:gap-2 sm:w-auto sm:justify-end">
         <!-- 节点 Tag Badge -->
-        <div v-if="filterAgentId" class="hidden xl:flex items-center gap-1 px-2 py-1 bg-primary/10 text-primary rounded-md text-sm shrink-0">
-          <Server class="h-3.5 w-3.5" />
-          <span>{{ filterAgentName }}</span>
-          <X class="h-3.5 w-3.5 cursor-pointer hover:text-destructive" @click="$emit('clearAgentFilter')" />
-        </div>
-
-        <!-- 一键更新全部（P2 update-all：仅检测到可更新应用时显示，前端串行循环） -->
-        <Button
-          v-if="(updatableCount || 0) > 0"
-          variant="outline"
-          size="sm"
-          class="h-9 shrink-0 gap-1 border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
-          :disabled="updatingAll || loading"
-          :title="`串行更新 ${updatableCount} 个可更新应用；被 409 安全阀拦截的应用将跳过`"
-          @click="$emit('updateAll')"
-        >
-          <Loader2 v-if="updatingAll" class="h-4 w-4 animate-spin" />
-          <ArrowUpCircle v-else class="h-4 w-4" />
-          <span class="hidden sm:inline">
-            {{ updatingAll && updateAllProgress ? `更新中 ${updateAllProgress.done}/${updateAllProgress.total}` : `全部更新 (${updatableCount})` }}
-          </span>
-        </Button>
-
-        <!-- 停止批量更新：剩余应用不再排队；当前应用的服务端更新会继续完成 -->
-        <Button
-          v-if="updatingAll"
-          variant="outline"
-          size="icon"
-          class="h-9 w-9 shrink-0 border-red-500/40 text-red-500 hover:bg-red-500/10"
-          title="停止批量更新（当前应用的更新会继续在后台完成）"
-          @click="$emit('cancelUpdateAll')"
-        >
-          <Square class="h-3.5 w-3.5" />
-        </Button>
 
         <!-- 刷新按钮 -->
         <Button variant="outline" size="icon" class="h-9 w-9 shrink-0" :disabled="loading" title="刷新" @click="$emit('refresh')">
@@ -224,12 +181,12 @@ function blurActive() {
               <ChevronDown class="h-3.5 w-3.5 opacity-75" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" class="w-56 p-1">
+          <DropdownMenuContent align="end" class="w-60 p-1">
             <DropdownMenuItem class="cursor-pointer gap-2.5 py-2" @select="(e: Event) => { e.preventDefault(); blurActive(); $emit('openCreateTask'); }">
               <Terminal class="h-4 w-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.NORMAL]?.color" />
               <div class="flex flex-col min-w-0">
                 <span class="font-medium text-sm leading-none mb-1 whitespace-nowrap">新建脚本任务</span>
-                <span class="text-[11px] text-muted-foreground leading-none whitespace-nowrap">自定义单次 / 定时 CLI 任务</span>
+                <span class="text-[11px] text-muted-foreground leading-none whitespace-nowrap">定时、Webhook 或服务启动</span>
               </div>
             </DropdownMenuItem>
             <DropdownMenuItem class="cursor-pointer gap-2.5 py-2" @select="(e: Event) => { e.preventDefault(); blurActive(); $emit('openCreateRepo'); }">
@@ -239,35 +196,18 @@ function blurActive() {
                 <span class="text-[11px] text-muted-foreground leading-none whitespace-nowrap">自动同步 Git / 远程代码仓库</span>
               </div>
             </DropdownMenuItem>
-            <DropdownMenuItem class="cursor-pointer gap-2.5 py-2" @select="() => { blurActive(); router.push('/apps'); }">
-              <Package class="h-4 w-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.APP]?.color" />
-              <div class="flex flex-col min-w-0">
-                <span class="font-medium text-sm leading-none mb-1 whitespace-nowrap">安装应用 (Apply)</span>
-                <span class="text-[11px] text-muted-foreground leading-none whitespace-nowrap">通过 YAML 路径、链接或内容部署应用</span>
-              </div>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem class="cursor-pointer gap-2.5 py-2" @select="(e: Event) => { e.preventDefault(); blurActive(); $emit('openCreateAgentSync'); }">
-              <FolderSync class="h-4 w-4 shrink-0 text-amber-500" />
-              <div class="flex flex-col min-w-0">
-                <span class="font-medium text-sm leading-none mb-1 whitespace-nowrap">新建 Agent 脚本同步</span>
-                <span class="text-[11px] text-muted-foreground leading-none whitespace-nowrap">分发面板脚本至远程 Agent</span>
-              </div>
-            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <!-- 调度实体类型切换下拉框 -->
+        <!-- 任务类型切换下拉框 -->
         <Select :model-value="filterType" @update:model-value="$emit('update:filterType', String($event)); $emit('typeChange')">
           <SelectTrigger class="h-9 flex-1 sm:flex-none sm:w-[152px] px-2.5 text-sm font-medium bg-muted/20 border-muted-foreground/20 shadow-xs gap-1.5 justify-between">
             <SelectValue placeholder="全部类型">
               <div class="flex items-center gap-2 min-w-0 text-sm">
                 <Layers v-if="filterType === 'all'" class="w-4 h-4 shrink-0" :class="TASK_TYPE_CONFIG['all']?.color" />
-                <Terminal v-else-if="filterType === TASK_TYPE.NORMAL || filterType?.startsWith('app:')" class="w-4 h-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.NORMAL]?.color" />
+                <Terminal v-else-if="filterType === TASK_TYPE.NORMAL" class="w-4 h-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.NORMAL]?.color" />
                 <GitBranch v-else-if="filterType === TASK_TYPE.REPO" class="w-4 h-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.REPO]?.color" />
-                <Package v-else-if="filterType === TASK_TYPE.APP" class="w-4 h-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.APP]?.color" />
-                <FolderSync v-else-if="filterType === TASK_TYPE.AGENT_SYNC_SCRIPT" class="w-4 h-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.AGENT_SYNC_SCRIPT]?.color" />
-                <span class="truncate whitespace-nowrap">{{ filterType === 'all' ? '全部类型' : (filterType === TASK_TYPE.REPO ? '仓库同步' : (filterType === TASK_TYPE.APP ? '已装应用' : (filterType === TASK_TYPE.AGENT_SYNC_SCRIPT ? 'Agent 同步' : '脚本任务'))) }}</span>
+                <span class="truncate whitespace-nowrap">{{ filterType === 'all' ? '全部类型' : filterType === TASK_TYPE.REPO ? '仓库同步' : '脚本任务' }}</span>
               </div>
             </SelectValue>
           </SelectTrigger>
@@ -288,18 +228,6 @@ function blurActive() {
               <div class="flex items-center gap-2 whitespace-nowrap">
                 <GitBranch class="w-4 h-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.REPO]?.color" />
                 <span>仓库同步</span>
-              </div>
-            </SelectItem>
-            <SelectItem :value="TASK_TYPE.APP" class="py-1.5 pl-2.5 pr-8 text-sm">
-              <div class="flex items-center gap-2 whitespace-nowrap">
-                <Package class="w-4 h-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.APP]?.color" />
-                <span>已装应用</span>
-              </div>
-            </SelectItem>
-            <SelectItem :value="TASK_TYPE.AGENT_SYNC_SCRIPT" class="py-1.5 pl-2.5 pr-8 text-sm">
-              <div class="flex items-center gap-2 whitespace-nowrap">
-                <FolderSync class="w-4 h-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.AGENT_SYNC_SCRIPT]?.color" />
-                <span>Agent 同步</span>
               </div>
             </SelectItem>
           </SelectContent>

@@ -24,13 +24,13 @@ const aboutInfo = ref<AboutInfo | null>(null)
 const techStack = ['Golang', 'Vue 3', 'TypeScript', 'Vite', 'Tailwind CSS', 'Shadcn/ui']
 const features = [
   '脚本管理',
-  '定时任务',
+  '任务管理',
   '多语言支持',
   '依赖管理',
   '在线终端',
   '执行日志',
   '环境变量',
-  '消息推送',
+  '通知管理',
   '容器部署',
   '备份恢复'
 ]

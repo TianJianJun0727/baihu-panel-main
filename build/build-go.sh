@@ -125,7 +125,6 @@ COMMON_VERSION_FLAGS="-X '${PKG_CONST}.Version=${VERSION}' -X '${PKG_CONST}.Buil
 
 SERVER_LDFLAGS="${BASE_LDFLAGS} ${COMMON_VERSION_FLAGS}"
 TRAY_LDFLAGS="${BASE_LDFLAGS} -H=windowsgui ${COMMON_VERSION_FLAGS}"
-AGENT_LDFLAGS="${BASE_LDFLAGS} -X 'main.Version=${VERSION}' -X 'main.BuildTime=${BUILD_TIME}'"
 
 # 兼容现有外部引用的变量名
 LDFLAGS="${SERVER_LDFLAGS}"
@@ -203,78 +202,6 @@ build_tray() {
 }
 
 # ============================================================
-# 3. 编译全平台客户端 Agent 并打包
-# ============================================================
-build_agents() {
-    local output_dir="${1:-./data/agent}"
-    local include_windows="${2:-false}"
-
-    local start_time
-    start_time=$(get_timestamp_ms)
-
-    mkdir -p "${output_dir}"
-    output_dir="$(cd "${output_dir}" && pwd)"
-
-    log_step "开始编译全平台客户端 Agent"
-    log_info "归档输出目录 : ${output_dir}"
-    log_info "包含 Windows : ${include_windows}"
-
-    echo "${VERSION}" > "${output_dir}/version.txt"
-    log_info "已写入版本标识 : ${output_dir}/version.txt (${VERSION})"
-
-    cd "${ROOT_DIR}/agent"
-    log_info "检查 Agent 依赖模块缓存 (go mod download)..."
-    go mod download
-
-    _compile_single_agent() {
-        local os=$1; local arch=$2; local suffix=$3; local is_zip=$4
-        local tmpdir="build-${os}-${arch}"
-        mkdir -p "${tmpdir}"
-        cp config.example.ini "${tmpdir}/"
-
-        local start_time
-        start_time=$(get_timestamp_ms)
-
-        log_info "正在编译 Agent [${os}/${arch}]..."
-        GOOS="${os}" GOARCH="${arch}" \
-            "${GO_BUILD_BASE[@]}" -ldflags="${AGENT_LDFLAGS}" -o "${tmpdir}/baihu-agent${suffix}" .
-
-        local target_archive
-        if [ "${is_zip}" = "true" ]; then
-            target_archive="${output_dir}/baihu-agent-${os}-${arch}.zip"
-            log_info "正在打包 zip 归档: baihu-agent-${os}-${arch}.zip..."
-            (cd "${tmpdir}" && zip -q -r "${target_archive}" "baihu-agent${suffix}" config.example.ini)
-        else
-            target_archive="${output_dir}/baihu-agent-${os}-${arch}.tar.gz"
-            log_info "正在打包 tar.gz 归档: baihu-agent-${os}-${arch}.tar.gz..."
-            tar -czf "${target_archive}" -C "${tmpdir}" "baihu-agent${suffix}" config.example.ini
-        fi
-        rm -rf "${tmpdir}"
-
-        local duration
-        duration=$(format_duration "${start_time}")
-        local fsize
-        fsize=$(get_file_size "${target_archive}")
-        log_success "Agent 包生成完毕 -> $(basename "${target_archive}") (大小: ${fsize:-未知}, 耗时: ${duration})"
-    }
-
-    _compile_single_agent linux amd64 "" false
-    _compile_single_agent linux arm64 "" false
-    _compile_single_agent android arm64 "" false
-    _compile_single_agent darwin amd64 "" false
-    _compile_single_agent darwin arm64 "" false
-
-    if [ "${include_windows}" = "true" ]; then
-        _compile_single_agent windows amd64 ".exe" true
-    fi
-
-    cd "${ROOT_DIR}"
-    local total_duration
-    total_duration=$(format_duration "${start_time}")
-    log_success "所有 Agent 编译与打包流程执行完毕！(总耗时: ${total_duration})"
-}
-
-# ============================================================
 # 4. CI 一键装配构建（专供 .github/workflows/deploy.yml）
 # ============================================================
 build_ci_artifacts() {
@@ -295,8 +222,6 @@ build_ci_artifacts() {
     build_server linux amd64 "${base_output}/bin/linux-amd64/baihu"
     build_server linux arm64 "${base_output}/bin/linux-arm64/baihu"
 
-    # 编译全平台客户端 Agent（包含 Windows）
-    build_agents "${base_output}/agent" true
 
     log_step "CI 制品装配完毕，产物清单概览:"
     find "${base_output}" -type f -exec ls -lh {} + | awk '{print "   " $9 " (" $5 ")"}'
@@ -391,8 +316,6 @@ build_release_artifacts() {
     win_size=$(get_file_size "${base_output}/baihu-windows-amd64.zip")
     log_success "Windows 发布包生成完毕 -> baihu-windows-amd64.zip (大小: ${win_size:-未知}, 耗时: ${win_duration})"
 
-    # 编译全平台 Agent（包括 Windows）
-    build_agents "${base_output}/data/agent" true
 
     local total_duration
     total_duration=$(format_duration "${start_time}")
@@ -422,9 +345,6 @@ case "${CMD}" in
     tray)
         build_tray "$@"
         ;;
-    agents)
-        build_agents "$@"
-        ;;
     ci-artifacts)
         build_ci_artifacts "$@"
         ;;
@@ -432,12 +352,12 @@ case "${CMD}" in
         build_release_artifacts "$@"
         ;;
     help|--help|-h)
-        echo "使用方法: $0 {server [os] [arch] [output] [tags]|tray [output]|agents [output_dir] [include_windows]|ci-artifacts [output_dir]|release-artifacts [output_dir]}"
+        echo "使用方法: $0 {server [os] [arch] [output] [tags]|tray [output]|ci-artifacts [output_dir]|release-artifacts [output_dir]}"
         exit 0
         ;;
     *)
         log_warn "未知指令: ${CMD}"
-        echo "使用方法: $0 {server [os] [arch] [output] [tags]|tray [output]|agents [output_dir] [include_windows]|ci-artifacts [output_dir]|release-artifacts [output_dir]}"
+        echo "使用方法: $0 {server [os] [arch] [output] [tags]|tray [output]|ci-artifacts [output_dir]|release-artifacts [output_dir]}"
         exit 1
         ;;
 esac

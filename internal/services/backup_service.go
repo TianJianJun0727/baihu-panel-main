@@ -55,8 +55,6 @@ func (s *BackupService) getTableConfigs() []tableConfig {
 		{"settings.json", s.exportSettings, s.restoreSettings},
 		{"send_stats.json", s.exportTable(&[]models.SendStats{}), s.restoreTable(&[]models.SendStats{})},
 
-		{"agents.json", s.exportTable(&[]models.Agent{}), s.restoreTable(&[]models.Agent{})},
-		{"tokens.json", s.exportTable(&[]models.AgentToken{}), s.restoreTable(&[]models.AgentToken{})},
 		{"languages.json", s.exportTable(&[]models.Language{}), s.restoreTable(&[]models.Language{})},
 		{"deps.json", s.exportTable(&[]models.Dependency{}), s.restoreTable(&[]models.Dependency{})},
 		{"notify_ways.json", s.exportTable(&[]models.NotifyWay{}), s.restoreTable(&[]models.NotifyWay{})},
@@ -233,8 +231,6 @@ func (s *BackupService) Restore(zipPath string) error {
 		tx.Where("section != ?", BackupSection).Delete(&models.Setting{})
 		tx.Where("1=1").Delete(&models.SendStats{})
 
-		tx.Where("1=1").Delete(&models.Agent{})
-		tx.Where("1=1").Delete(&models.AgentToken{})
 		tx.Where("1=1").Delete(&models.Language{})
 		tx.Where("1=1").Delete(&models.Dependency{})
 		tx.Where("1=1").Delete(&models.NotifyWay{})
@@ -337,10 +333,6 @@ func (s *BackupService) restoreFromZipFile(tx *gorm.DB, f *zip.File, filename st
 	case "send_stats.json":
 		return restoreStreamBatch[models.SendStats](tx, decoder)
 
-	case "agents.json":
-		return restoreStreamBatch[models.Agent](tx, decoder)
-	case "tokens.json":
-		return restoreStreamBatch[models.AgentToken](tx, decoder)
 	case "languages.json":
 		return restoreStreamBatch[models.Language](tx, decoder)
 	case "deps.json":
@@ -395,9 +387,19 @@ func (s *BackupService) restoreTasks(tx *gorm.DB, decoder *json.Decoder) error {
 	var batch []*models.Task
 
 	for decoder.More() {
-		var m models.Task
-		if err := decoder.Decode(&m); err != nil {
+		var item struct {
+			models.Task
+			LegacyAgent string `json:"agent_id"`
+		}
+		if err := decoder.Decode(&item); err != nil {
 			return err
+		}
+		m := item.Task
+		if item.LegacyAgent != "" || (m.Type != "" && m.Type != constant.TaskTypeNormal && m.Type != constant.TaskTypeRepo) {
+			return fmt.Errorf("单机版无法恢复非本机任务 %q", m.Name)
+		}
+		if m.WebhookDelay < 0 || m.WebhookDelay > 86400 {
+			return fmt.Errorf("任务 %q 的 Webhook 延迟超出范围", m.Name)
 		}
 		batch = append(batch, &m)
 
@@ -445,7 +447,7 @@ func (s *BackupService) insertTasksBatch(tx *gorm.DB, batch []*models.Task) erro
 					}
 					tx.Create(&storage)
 				}
-				
+
 				var count int64
 				tx.Model(&models.DataRelation{}).Where("data_id = ? AND relate_id = ? AND type = ?", t.ID, storage.ID, constant.RelationTypeTaskTag).Count(&count)
 				if count == 0 {

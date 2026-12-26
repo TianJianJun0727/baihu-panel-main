@@ -25,7 +25,7 @@ async function confirmDelete(id: string, type: string) {
     associatedTasks.value = res || []
     isOpen.value = true
   } catch {
-    toast.error('检查机密引用失败')
+    toast.error('检查加密变量引用失败')
   }
 }
 
@@ -35,7 +35,7 @@ async function deleteEnv(force = false) {
   try {
     const res = await api.env.delete(deleteEnvId.value, force)
     if (res.code === 200) {
-      toast.success(envType.value === ENV_TYPE.SECRET ? '机密已删除' : '变量已删除')
+      toast.success(envType.value === ENV_TYPE.SECRET ? '加密变量已删除' : '变量已删除')
       isOpen.value = false
       emit('deleted')
       return
@@ -72,9 +72,9 @@ defineExpose({
       <div class="flex items-start gap-4 p-4 rounded-xl bg-destructive/5 border border-destructive/10">
         <AlertTriangle class="h-5 w-5 text-destructive shrink-0" />
         <div class="space-y-1">
-          <p class="text-sm font-bold text-destructive">{{ envType === ENV_TYPE.SECRET ? '机密' : '环境变量' }}正在使用中</p>
+          <p class="text-sm font-bold text-destructive">{{ envType === ENV_TYPE.SECRET ? '加密变量' : '环境变量' }}正在使用中</p>
           <p class="text-[13px] text-muted-foreground/80 leading-relaxed">
-            该{{ envType === ENV_TYPE.SECRET ? '机密' : '变量' }}已被以下任务引用，直接删除可能导致任务运行失败。建议先移除引用或选择“强制删除”。
+            该{{ envType === ENV_TYPE.SECRET ? '加密变量' : '变量' }}已被以下任务引用，直接删除可能导致任务运行失败。建议先移除引用或选择“强制删除”。
           </p>
         </div>
       </div>
@@ -95,11 +95,11 @@ defineExpose({
 
       <div class="p-4 rounded-xl bg-muted/20 border border-border/10">
         <p class="text-xs text-muted-foreground leading-relaxed italic">
-          提示：选择强制删除将自动解除以上任务对该{{ envType === 'secret' ? '机密' : '变量' }}的绑定并执行物理删除。
+          提示：选择强制删除将自动解除以上任务对该{{ envType === 'secret' ? '加密变量' : '变量' }}的绑定并执行物理删除。
         </p>
       </div>
     </div>
-    <p v-else class="text-[15px] leading-relaxed text-muted-foreground">确定要删除此{{ envType === ENV_TYPE.SECRET ? '机密' : '环境变量' }}吗？此操作无法撤销，请谨慎操作。</p>
+    <p v-else class="text-[15px] leading-relaxed text-muted-foreground">确定要删除此{{ envType === ENV_TYPE.SECRET ? '加密变量' : '环境变量' }}吗？此操作无法撤销，请谨慎操作。</p>
 
     <template #footer>
       <Button variant="ghost" :disabled="isDeleting" @click="isOpen = false">取消</Button>

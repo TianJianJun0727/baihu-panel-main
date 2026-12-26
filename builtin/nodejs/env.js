@@ -177,7 +177,7 @@ async function deleteEnv(id) {
 }
 
 /**
- * 按变量名创建或更新机密变量
+ * 按变量名创建或更新加密变量
  */
 async function upsertSecret(name, value, remark = "", enabled = true, tags = "") {
     if (!name) {

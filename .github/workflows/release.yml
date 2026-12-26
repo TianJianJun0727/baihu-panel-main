@@ -43,12 +43,11 @@ jobs:
       - name: Generate Swagger
         run: make swag
 
-      - name: Build Binaries and Agents
+      - name: Build Binaries
         env:
           VERSION: ${{ github.ref_name }}
         run: |
           chmod +x build/build-go.sh
-          # 1. 产出供 Docker 极速装配的双架构二进制与全平台 Agent
           ./build/build-go.sh ci-artifacts dist-assets
           # 2. 产出供 GitHub Release 发布的内嵌 web 归档包与 Windows 编译物
           ./build/build-go.sh release-artifacts .
@@ -72,8 +71,6 @@ jobs:
             baihu-linux-armv7.tar.gz
             baihu-android-arm64.tar.gz
             baihu-windows-amd64.zip
-            data/agent/baihu-agent-*.tar.gz
-            data/agent/baihu-agent-*.zip
           retention-days: 1
 
       - name: Upload Docker Build Context
@@ -158,8 +155,6 @@ jobs:
             baihu-android-arm64.tar.gz
             baihu-windows-amd64.zip
             bin/BaihuPanel-Setup-*.exe
-            data/agent/baihu-agent-*.tar.gz
-            data/agent/baihu-agent-*.zip
 
   build:
     if: github.event.repository.fork == false
@@ -200,8 +195,6 @@ jobs:
         run: |
           cp dist-assets/bin/linux-${{ matrix.arch }}/baihu ./baihu
           chmod +x ./baihu
-          mkdir -p data/agent
-          cp -r dist-assets/agent/* data/agent/
           rm -rf dist-assets
 
       - name: Set up Docker Buildx

@@ -57,7 +57,7 @@ defineExpose({
       <DialogHeader class="shrink-0 text-left">
         <DialogTitle class="flex items-center gap-2">
           <Link class="h-4 w-4" />
-          <span>依赖该{{ envVar?.type === ENV_TYPE.SECRET ? '机密' : '变量' }}的任务</span>
+          <span>依赖该{{ envVar?.type === ENV_TYPE.SECRET ? '加密变量' : '变量' }}的任务</span>
         </DialogTitle>
         <DialogDescription class="truncate" :title="envVar?.name">
           {{ envVar?.name }}
@@ -73,7 +73,7 @@ defineExpose({
           <div class="h-10 w-10 rounded-full bg-muted flex items-center justify-center">
             <AlertCircle class="h-5 w-5 opacity-50" />
           </div>
-          <span>当前没有任务依赖此{{ envVar?.type === ENV_TYPE.SECRET ? '机密' : '变量' }}</span>
+          <span>当前没有任务依赖此{{ envVar?.type === ENV_TYPE.SECRET ? '加密变量' : '变量' }}</span>
         </div>
 
         <div v-else class="space-y-2">

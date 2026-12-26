@@ -5,15 +5,15 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Badge } from '@/components/ui/badge'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import {
-  Wrench, Clock, RotateCcw, Tag, Server, Laptop,
+  Wrench, Clock, RotateCcw, Tag,
   AlertCircle, Loader2, Sparkles
 } from 'lucide-vue-next'
-import { api, type Task, type Agent } from '@/api'
+import { api, type Task } from '@/api'
 import { TASK_TYPE } from '@/constants'
 import { toast } from 'vue-sonner'
 import TaskTagsConfig from '../TaskTagsConfig.vue'
@@ -22,7 +22,7 @@ import TaskLangConfig, { type LangConfig } from '../TaskLangConfig.vue'
 // ==========================================
 // 1. 常量 Map：参数全集元数据定义 (Param Registry)
 // ==========================================
-type TaskTypeKey = 'task' | 'repo' | 'app' | 'agent_sync_script'
+type TaskTypeKey = 'task' | 'repo'
 
 interface ParamDefinition {
   id: string
@@ -34,7 +34,7 @@ interface ParamDefinition {
   supportedTypes: TaskTypeKey[]
 }
 
-type ParamKey = 'timeout' | 'tags' | 'retry' | 'envs' | 'languages' | 'agent' // | 'commands'
+type ParamKey = 'timeout' | 'tags' | 'retry' | 'envs' | 'languages' // | 'commands'
 
 const PARAM_DEFINITIONS: Record<ParamKey, ParamDefinition> = {
   timeout: {
@@ -43,7 +43,7 @@ const PARAM_DEFINITIONS: Record<ParamKey, ParamDefinition> = {
     icon: Clock,
     description: '单次运行的最长允许时间（默认 30 分钟，0是不限制）',
     category: 'common',
-    supportedTypes: [TASK_TYPE.NORMAL, TASK_TYPE.REPO, TASK_TYPE.APP, TASK_TYPE.AGENT_SYNC_SCRIPT]
+    supportedTypes: [TASK_TYPE.NORMAL, TASK_TYPE.REPO]
   },
   tags: {
     id: 'tags',
@@ -51,7 +51,7 @@ const PARAM_DEFINITIONS: Record<ParamKey, ParamDefinition> = {
     icon: Tag,
     description: '追加或全量覆盖任务的分类标签',
     category: 'common',
-    supportedTypes: [TASK_TYPE.NORMAL, TASK_TYPE.REPO, TASK_TYPE.APP, TASK_TYPE.AGENT_SYNC_SCRIPT]
+    supportedTypes: [TASK_TYPE.NORMAL, TASK_TYPE.REPO]
   },
   retry: {
     id: 'retry',
@@ -59,7 +59,7 @@ const PARAM_DEFINITIONS: Record<ParamKey, ParamDefinition> = {
     icon: RotateCcw,
     description: '配置失败自动重试次数、重试间隔及启动延迟打散',
     category: 'common',
-    supportedTypes: [TASK_TYPE.NORMAL, TASK_TYPE.REPO, TASK_TYPE.APP, TASK_TYPE.AGENT_SYNC_SCRIPT]
+    supportedTypes: [TASK_TYPE.NORMAL, TASK_TYPE.REPO]
   },
   envs: {
     id: 'envs',
@@ -67,7 +67,7 @@ const PARAM_DEFINITIONS: Record<ParamKey, ParamDefinition> = {
     icon: AlertCircle,
     description: '控制任务在执行时是否自动注入面板全部系统环境变量',
     category: 'common',
-    supportedTypes: [TASK_TYPE.NORMAL, TASK_TYPE.REPO, TASK_TYPE.APP, TASK_TYPE.AGENT_SYNC_SCRIPT]
+    supportedTypes: [TASK_TYPE.NORMAL, TASK_TYPE.REPO]
   },
   languages: {
     id: 'languages',
@@ -75,16 +75,8 @@ const PARAM_DEFINITIONS: Record<ParamKey, ParamDefinition> = {
     icon: Sparkles,
     description: '批量将所选任务的运行环境替换为指定的语言运行时版本 (支持脚本、仓库和应用)',
     category: 'language', // 单独分类：语言环境
-    supportedTypes: [TASK_TYPE.NORMAL, TASK_TYPE.REPO, TASK_TYPE.APP] // 全部普通脚本、仓库同步和应用实体
+    supportedTypes: [TASK_TYPE.NORMAL, TASK_TYPE.REPO] // 全部普通脚本、仓库同步
   },
-  agent: {
-    id: 'agent',
-    label: '统一执行位置 (Agent 节点)',
-    icon: Server,
-    description: '将普通脚本任务一键重定向至指定的本地面板服务或远程 Agent 执行 (仅对普通脚本任务有效)',
-    category: 'script_only',
-    supportedTypes: [TASK_TYPE.NORMAL] // 仅普通脚本任务有效
-  }
   // commands: {
   //   id: 'commands',
   //   label: '前置 / 后置指令钩子 (CLI Hooks)',
@@ -112,11 +104,9 @@ const emit = defineEmits<{
 }>()
 
 const loading = ref(false)
-const agents = ref<Agent[]>([])
 const activeCategoryTab = ref<'all' | 'common' | 'language' | 'script_only'>('all')
 
 // 字段级生效开关 (Patch Masks)
-const applyAgent = ref(false)
 const applyTimeout = ref(false)
 const applyRetry = ref(false)
 const applyTags = ref(false)
@@ -126,7 +116,6 @@ const applyLanguages = ref(false)
 const applyEnvs = ref(false)
 
 // 表单字段输入值状态
-const selectedAgentId = ref('local')
 const timeoutVal = ref(30)
 const retryCountVal = ref(0)
 const retryIntervalVal = ref(0)
@@ -164,14 +153,7 @@ function getParamScope(paramKey: keyof typeof PARAM_DEFINITIONS) {
   if (props.isQueryMode) {
     const queryType = props.queryFilter?.type
     if (!queryType || queryType === 'all') {
-      const isFull = meta.supportedTypes.length >= 4
-      let badge = '全部适用'
-      if (!isFull) {
-        if (paramKey === 'agent') badge = '仅普通脚本生效'
-        else if (paramKey === 'languages') badge = '仅脚本/仓库/应用生效'
-        else badge = '部分类型生效'
-      }
-      return { isSupported: true, isFull, applicableCount: 0, badgeText: badge }
+      return { isSupported: true, isFull: true, applicableCount: 0, badgeText: '全部适用' }
     }
     const matches = meta.supportedTypes.includes(queryType as TaskTypeKey)
     return { isSupported: matches, isFull: matches, applicableCount: 0, badgeText: matches ? '全部适用' : '当前类型不支持' }
@@ -187,27 +169,7 @@ function getParamScope(paramKey: keyof typeof PARAM_DEFINITIONS) {
   const isSupported = applicableCount > 0
   const isFull = applicableCount === total
 
-  let badgeText = ''
-  if (isFull) {
-    badgeText = '全部适用'
-  } else if (applicableCount > 0) {
-    if (paramKey === 'agent') {
-      badgeText = `仅对普通脚本生效 (${applicableCount}/${total})`
-    } else if (paramKey === 'languages') {
-      badgeText = `仅对脚本/仓库/应用生效 (${applicableCount}/${total})`
-    } else {
-      badgeText = `仅对部分任务生效 (${applicableCount}/${total})`
-    }
-  } else {
-    if (paramKey === 'agent') {
-      badgeText = '仅普通脚本支持'
-    } else if (paramKey === 'languages') {
-      badgeText = '仅脚本/仓库/应用支持'
-    } else {
-      badgeText = '当前选中项不支持'
-    }
-  }
-
+  const badgeText = isFull ? '全部适用' : isSupported ? '部分类型生效' : '当前选中项不支持'
   return {
     isSupported,
     isFull,
@@ -218,7 +180,6 @@ function getParamScope(paramKey: keyof typeof PARAM_DEFINITIONS) {
 }
 
 // 各参数支持度缓存
-const scopeAgent = computed(() => getParamScope('agent'))
 const scopeTimeout = computed(() => getParamScope('timeout'))
 const scopeTags = computed(() => getParamScope('tags'))
 const scopeRetry = computed(() => getParamScope('retry'))
@@ -228,7 +189,7 @@ const scopeLanguages = computed(() => getParamScope('languages'))
 
 // 检查是否存在特化分类参数受支持 (如语言环境或脚本专属)
 const hasCategoryTabs = computed(() => {
-  return scopeLanguages.value.isSupported || scopeAgent.value.isSupported
+  return scopeLanguages.value.isSupported
 })
 
 // 检查当前选择是否为多类型混用
@@ -240,7 +201,6 @@ const isMixedTypes = computed(() => {
 // 计算已激活开关的数量
 const activeCount = computed(() => {
   let count = 0
-  if (applyAgent.value && scopeAgent.value.isSupported) count++
   if (applyTimeout.value && scopeTimeout.value.isSupported) count++
   if (applyRetry.value && scopeRetry.value.isSupported) count++
   if (applyTags.value && scopeTags.value.isSupported) count++
@@ -256,7 +216,6 @@ const activeCount = computed(() => {
 watch(() => props.open, async (val) => {
   if (val) {
     // 重置所有激活开关
-    applyAgent.value = false
     applyTimeout.value = false
     applyRetry.value = false
     applyTags.value = false
@@ -266,7 +225,6 @@ watch(() => props.open, async (val) => {
     applyEnvs.value = false
 
     // 重置表单初始值
-    selectedAgentId.value = 'local'
     timeoutVal.value = 30
     retryCountVal.value = 0
     retryIntervalVal.value = 0
@@ -279,9 +237,6 @@ watch(() => props.open, async (val) => {
     allEnvsVal.value = false
     activeCategoryTab.value = 'all'
 
-    try {
-      agents.value = await api.agents.list()
-    } catch { /* ignore */ }
   }
 })
 
@@ -303,7 +258,6 @@ async function handleSave() {
 
   loading.value = true
   try {
-    // 1. 全员通用字段 (适用于全部实体类型: task, repo, app, agent_sync_script)
     const commonFields: Record<string, any> = {}
     if (applyTimeout.value && scopeTimeout.value.isSupported) {
       commonFields.timeout = Number(timeoutVal.value) || 30
@@ -323,13 +277,7 @@ async function handleSave() {
       }
     }
 
-    // 2. 普通脚本专属字段 (仅对 TASK_TYPE.NORMAL 生效: agent)
-    const normalScriptFields: Record<string, any> = {}
-    if (applyAgent.value && scopeAgent.value.isSupported) {
-      normalScriptFields.agent_id = selectedAgentId.value === 'local' ? '' : selectedAgentId.value
-    }
 
-    // 3. 多语言环境字段 (对 task, repo, app 生效: languages)
     const langFields: Record<string, any> = {}
     // if (applyPreCmd.value && scopeCommands.value.isSupported) {
     //   scriptFields.pre_command = preCommandVal.value
@@ -345,64 +293,10 @@ async function handleSave() {
       }))
     }
 
-    const hasCommonFields = Object.keys(commonFields).length > 0
-    const hasNormalFields = Object.keys(normalScriptFields).length > 0
-    const hasLangFields = Object.keys(langFields).length > 0
-
-    // 按任务类型进行精准分流提交 (杜绝向不支持的类型下发脏数据)
-    if (props.isQueryMode) {
-      // 查询模式：直接单请求
-      const update_fields = { ...commonFields, ...normalScriptFields, ...langFields }
-      await api.tasks.batchUpdate({
-        filter: props.queryFilter,
-        update_fields
-      })
-    } else {
-      // 显式 ID 勾选模式
-      const normalTaskIds = allSelectedTasks
-        .filter(t => (t.type || TASK_TYPE.NORMAL) === TASK_TYPE.NORMAL)
-        .map(t => t.id)
-
-      const langSupportedTaskIds = allSelectedTasks
-        .filter(t => [TASK_TYPE.NORMAL, TASK_TYPE.REPO, TASK_TYPE.APP].includes((t.type || TASK_TYPE.NORMAL) as any))
-        .map(t => t.id)
-
-      const isPureNormalTasks = normalTaskIds.length === allTargetIds.length
-
-      if (isPureNormalTasks || (!hasNormalFields && !hasLangFields)) {
-        // 场景 A: 全量为普通脚本任务，或者未修改专属字段 -> 单次更新全部任务
-        const update_fields = { ...commonFields, ...normalScriptFields, ...langFields }
-        await api.tasks.batchUpdate({
-          ids: allTargetIds,
-          update_fields
-        })
-      } else {
-        // 场景 B: 混合类型多选 (Selective Patching)
-        const requests = []
-        // 1. 通用字段分发给全部选中任务
-        if (hasCommonFields) {
-          requests.push(api.tasks.batchUpdate({
-            ids: allTargetIds,
-            update_fields: commonFields
-          }))
-        }
-        // 2. Agent 节点仅分发给普通脚本任务
-        if (hasNormalFields && normalTaskIds.length > 0) {
-          requests.push(api.tasks.batchUpdate({
-            ids: normalTaskIds,
-            update_fields: normalScriptFields
-          }))
-        }
-        // 3. 语言环境仅分发给支持多语言的任务 (task, repo, app)
-        if (hasLangFields && langSupportedTaskIds.length > 0) {
-          requests.push(api.tasks.batchUpdate({
-            ids: langSupportedTaskIds,
-            update_fields: langFields
-          }))
-        }
-        await Promise.all(requests)
-      }
-    }
+    await api.tasks.batchUpdate({
+      ...(props.isQueryMode ? { filter: props.queryFilter } : { ids: allTargetIds }),
+      update_fields: { ...commonFields, ...langFields }
+    })
 
     toast.success('已成功应用批量参数设置')
     emit('update:open', false)
@@ -447,8 +341,6 @@ async function handleSave() {
             <div class="hidden sm:flex items-center gap-1.5 overflow-hidden text-[11px] text-muted-foreground">
               <span v-if="typeStats['task']" class="shrink-0">• {{ typeStats['task'] }} 脚本任务</span>
               <span v-if="typeStats['repo']" class="shrink-0">• {{ typeStats['repo'] }} 仓库同步</span>
-              <span v-if="typeStats['app']" class="shrink-0">• {{ typeStats['app'] }} 应用实体</span>
-              <span v-if="typeStats['agent_sync_script']" class="shrink-0">• {{ typeStats['agent_sync_script'] }} Agent同步</span>
             </div>
           </div>
           <div class="shrink-0 text-primary font-medium text-[11px] flex items-center gap-1.5">
@@ -485,15 +377,6 @@ async function handleSave() {
               @click="activeCategoryTab = 'language'"
             >
               语言环境
-            </button>
-            <button
-              v-if="scopeAgent.isSupported"
-              type="button"
-              class="px-2.5 py-1 rounded-lg text-xs font-medium transition-all"
-              :class="activeCategoryTab === 'script_only' ? 'bg-primary text-primary-foreground shadow-xs' : 'bg-muted/50 text-muted-foreground hover:bg-muted'"
-              @click="activeCategoryTab = 'script_only'"
-            >
-              脚本专属
             </button>
           </div>
         </div>
@@ -638,7 +521,7 @@ async function handleSave() {
               </div>
             </div>
 
-            <!-- 5. 运行时语言环境 (Mise) - 语言环境独立分类 (支持脚本、仓库与应用) -->
+            <!-- 5. 运行时语言环境 (Mise) - 语言环境独立分类 (支持脚本、仓库) -->
             <div
               v-if="scopeLanguages.isSupported && (activeCategoryTab === 'all' || activeCategoryTab === 'language')"
               class="p-3.5 rounded-xl border transition-all"
@@ -667,67 +550,13 @@ async function handleSave() {
               <div v-if="applyLanguages" class="mt-3 pt-3 border-t border-border/40 pl-8 space-y-2 animate-in fade-in duration-200">
                 <div v-if="!scopeLanguages.isFull" class="p-2 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-[11px] flex items-center gap-1.5">
                   <Sparkles class="w-3.5 h-3.5 shrink-0" />
-                  <span>已启用混选保护：多语言环境仅支持脚本、仓库和应用任务 (共 {{ scopeLanguages.applicableCount }} 项)，Agent 同步任务将自动跳过。</span>
+                  <span>已启用混选保护：多语言环境支持脚本和仓库 (共 {{ scopeLanguages.applicableCount }} 项)，Agent 同步任务将自动跳过。</span>
                 </div>
-                <p class="text-[11px] text-muted-foreground">批量将目标任务的运行环境替换为指定的运行时版本 (支持普通脚本、仓库同步和应用实体)</p>
+                <p class="text-[11px] text-muted-foreground">批量将目标任务的运行环境替换为指定的运行时版本 (支持普通脚本、仓库同步)</p>
                 <TaskLangConfig v-model="selectedLangs" />
               </div>
             </div>
 
-            <!-- 6. 执行位置 (Agent 节点) - 脚本专属 (仅普通脚本任务生效) -->
-            <div
-              v-if="scopeAgent.isSupported && (activeCategoryTab === 'all' || activeCategoryTab === 'script_only')"
-              class="p-3.5 rounded-xl border transition-all"
-              :class="applyAgent ? 'bg-primary/[0.02] border-primary/40 shadow-xs' : 'bg-muted/10 border-border/60 opacity-80'"
-            >
-              <div class="flex items-center justify-between gap-3">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <Switch v-model="applyAgent" id="apply-agent" />
-                  <Label for="apply-agent" class="text-xs font-bold cursor-pointer select-none flex items-center gap-1.5">
-                    <Server class="w-3.5 h-3.5 text-primary" />
-                    <span>{{ PARAM_DEFINITIONS.agent.label }}</span>
-                  </Label>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
-                  <Badge
-                    variant="outline"
-                    class="text-[9px] font-mono px-1.5 py-0.5 leading-none"
-                    :class="scopeAgent.isFull ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' : 'bg-amber-500/10 text-amber-500 border-amber-500/25'"
-                  >
-                    {{ scopeAgent.badgeText }}
-                  </Badge>
-                  <span class="text-[10px] text-muted-foreground">{{ applyAgent ? '已激活' : '不修改' }}</span>
-                </div>
-              </div>
-              <div v-if="applyAgent" class="mt-3 pt-3 border-t border-border/40 pl-8 space-y-2 animate-in fade-in duration-200">
-                <div v-if="!scopeAgent.isFull" class="p-2 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-[11px] flex items-center gap-1.5">
-                  <AlertCircle class="w-3.5 h-3.5 shrink-0" />
-                  <span>已启用混选保护：统一执行位置仅对普通脚本任务生效 (共 {{ scopeAgent.applicableCount }} 项)，选中的应用实体或仓库同步将自动跳过。</span>
-                </div>
-                <div class="flex items-center gap-3">
-                  <Select v-model="selectedAgentId">
-                    <SelectTrigger class="w-56 h-8 text-xs bg-background">
-                      <SelectValue placeholder="选择执行节点..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="local" class="text-xs">
-                        <div class="flex items-center gap-2">
-                          <Laptop class="w-3.5 h-3.5 text-blue-500" />
-                          <span>本地面板服务</span>
-                        </div>
-                      </SelectItem>
-                      <SelectItem v-for="agent in agents" :key="agent.id" :value="String(agent.id)" class="text-xs">
-                        <div class="flex items-center gap-2">
-                          <div class="w-1.5 h-1.5 rounded-full" :class="agent.status === 'online' ? 'bg-green-500' : 'bg-muted-foreground'" />
-                          <span>{{ agent.name }}</span>
-                        </div>
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <span class="text-[11px] text-muted-foreground">将普通脚本任务一键重定向至指定的本地或远程 Agent 执行</span>
-                </div>
-              </div>
-            </div>
 
             <!-- 7. 前置与后置 CLI 命令 (暂时注释) -->
             <!--

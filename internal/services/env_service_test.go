@@ -121,7 +121,7 @@ func setupUpsertSecretTestDB(t *testing.T) *EnvService {
 	if err != nil {
 		t.Fatalf("开启内存库失败: %v", err)
 	}
-	if err := db.AutoMigrate(&models.EnvironmentVariable{}, &models.DataStorage{}, &models.DataRelation{}, &models.Agent{}); err != nil {
+	if err := db.AutoMigrate(&models.EnvironmentVariable{}, &models.DataStorage{}, &models.DataRelation{}); err != nil {
 		t.Fatalf("迁移失败: %v", err)
 	}
 	database.DB = db

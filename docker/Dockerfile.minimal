@@ -36,7 +36,7 @@ RUN VERSION_VAL="${VERSION:-dev-$(TZ=Asia/Shanghai date '+%Y%m%d%H%M%S')}" && \
 # ================================
 # Stage 2: Build backend
 # ================================
-FROM --platform=$BUILDPLATFORM golang:1.26 AS backend-builder
+FROM --platform=$BUILDPLATFORM golang:1.27 AS backend-builder
 
 ARG TARGETOS
 ARG TARGETARCH
@@ -62,29 +62,6 @@ RUN go run github.com/swaggo/swag/cmd/swag@latest init -g main.go -o ./openapi_d
 # Build Go binary
 RUN chmod +x build/build-go.sh && \
     ./build/build-go.sh server "${TARGETOS}" "${TARGETARCH}" /app/baihu
-
-# ================================
-# Stage 3: Build Agent (all platforms)
-# ================================
-FROM --platform=$BUILDPLATFORM golang:1.26 AS agent-builder
-
-WORKDIR /app
-
-# Copy build info
-COPY --from=build-info /build-info /build-info
-
-# Go mod files
-COPY go.mod go.sum ./
-RUN go env -w GOPROXY=https://goproxy.cn,direct && go mod download
-
-# Copy source needed for agent
-COPY internal/ ./internal/
-COPY agent/ ./agent/
-COPY build/build-go.sh ./build/build-go.sh
-
-# Build agent for all platforms and package as tar.gz
-RUN chmod +x build/build-go.sh && \
-    ./build/build-go.sh agents /opt/agent
 
 # ================================
 # Stage 4: Runtime Base (公共运行时底座)
@@ -131,8 +108,6 @@ COPY baihu .
 # Copy frontend assets to /www/baihu
 COPY web/dist /www/baihu
 
-# Copy agent binaries to /opt/agent
-COPY data/agent /opt/agent
 
 # ================================
 # Stage 6: Full Release (本地全量构建默认末尾阶段，保持原有自包含编译)
@@ -144,6 +119,3 @@ COPY --from=backend-builder /app/baihu .
 
 # Copy frontend assets to /www/baihu
 COPY --from=frontend-builder /app/web/dist /www/baihu
-
-# Copy agent binaries to /opt/agent
-COPY --from=agent-builder /opt/agent /opt/agent

@@ -2,14 +2,12 @@ package tasks
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"github.com/engigu/baihu-panel/internal/constant"
 	"github.com/engigu/baihu-panel/internal/database"
 	"github.com/engigu/baihu-panel/internal/models"
 	"github.com/engigu/baihu-panel/internal/models/vo"
-	"github.com/engigu/baihu-panel/internal/services/app"
 	"github.com/engigu/baihu-panel/internal/services/relation"
 	"github.com/engigu/baihu-panel/internal/utils"
 )
@@ -30,7 +28,6 @@ type TaskParam struct {
 	CleanConfig   string
 	Envs          string
 	Languages     models.TaskLanguages
-	AgentID       *string
 	WebhookDelay  int
 	TriggerType   string
 	RetryCount    int
@@ -70,9 +67,6 @@ func (ts *TaskService) CreateTask(p *TaskParam) *models.Task {
 		p.PinType = constant.PinTypeNone
 	}
 	workDir := constant.NormalizeScriptPath(p.WorkDir)
-	if p.AgentID != nil && *p.AgentID != "" {
-		workDir = constant.CleanAgentWorkDir(p.WorkDir)
-	}
 	task := &models.Task{
 		ID:            utils.GenerateID(),
 		Name:          p.Name,
@@ -92,7 +86,6 @@ func (ts *TaskService) CreateTask(p *TaskParam) *models.Task {
 		CleanConfig:   p.CleanConfig,
 		Envs:          models.BigText(p.Envs),
 		Languages:     p.Languages,
-		AgentID:       p.AgentID,
 		Enabled:       utils.BoolPtr(true),
 		RetryCount:    p.RetryCount,
 		RetryInterval: p.RetryInterval,
@@ -121,7 +114,7 @@ func (ts *TaskService) GetTasks() []models.Task {
 }
 
 // GetTasksWithPagination 分页获取任务列表
-func (ts *TaskService) GetTasksWithPagination(page, pageSize int, name string, agentID *string, tags string, taskType string, sourceID string, enabled *bool, sortBy string, order string) ([]models.Task, int64) {
+func (ts *TaskService) GetTasksWithPagination(page, pageSize int, name string, tags string, taskType string, sourceID string, enabled *bool, sortBy string, order string) ([]models.Task, int64) {
 	var tasks []models.Task
 	var total int64
 
@@ -162,9 +155,6 @@ func (ts *TaskService) GetTasksWithPagination(page, pageSize int, name string, a
 	}
 	if taskType != "" && taskType != "all" {
 		query = query.Where("type = ?", taskType)
-	}
-	if agentID != nil {
-		query = query.Where("agent_id = ?", *agentID)
 	}
 	if enabled != nil {
 		query = query.Where("enabled = ?", *enabled)
@@ -215,14 +205,9 @@ func (ts *TaskService) UpdateTask(id string, p *TaskParam) *models.Task {
 	task.PinType = p.PinType
 	task.Schedule = p.Schedule
 	task.Timeout = p.Timeout
-	if p.AgentID != nil && *p.AgentID != "" {
-		task.WorkDir = constant.CleanAgentWorkDir(p.WorkDir)
-	} else {
-		task.WorkDir = constant.NormalizeScriptPath(p.WorkDir)
-	}
+	task.WorkDir = constant.NormalizeScriptPath(p.WorkDir)
 	task.CleanConfig = p.CleanConfig
 	task.Enabled = &p.Enabled
-	task.AgentID = p.AgentID
 	task.Languages = p.Languages
 	task.UnifiedConfig = models.BigText(p.UnifiedConfig)
 	task.RetryCount = p.RetryCount
@@ -241,12 +226,12 @@ func (ts *TaskService) UpdateTask(id string, p *TaskParam) *models.Task {
 
 	columns := []string{
 		"Name", "Remark", "Command", "Tags", "Schedule", "Timeout", "WorkDir",
-		"CleanConfig", "Enabled", "AgentID", "Languages",
+		"CleanConfig", "Enabled", "Languages",
 		"RetryCount", "RetryInterval", "RandomRange", "Type",
 		"TriggerType", "WebhookDelay", "UnifiedConfig", "SourceID", "PinType",
 		"PreCommand", "PostCommand",
 	}
-	if task.TriggerType != constant.TriggerTypeWebhook || (task.AgentID != nil && *task.AgentID != "") {
+	if task.TriggerType != constant.TriggerTypeWebhook {
 		task.WebhookHash = ""
 		columns = append(columns, "WebhookHash")
 	}
@@ -261,17 +246,6 @@ func (ts *TaskService) UpdateTask(id string, p *TaskParam) *models.Task {
 }
 
 func (ts *TaskService) DeleteTask(id string) bool {
-	var targetTask models.Task
-	if err := database.DB.Where("id = ?", id).Limit(1).Find(&targetTask).Error; err == nil && targetTask.ID != "" {
-		if targetTask.Type == constant.TaskTypeApp {
-			_, _ = app.CleanAppTaskAndData(&targetTask, app.AppRemoveOptions{
-				CleanData: true,
-				CleanEnvs: true,
-			}, nil)
-			return true
-		}
-	}
-
 	// 同时删除关联的通知推送设置
 	database.DB.Where("type = ? AND data_id = ?", constant.BindingTypeTask, id).Delete(&models.NotifyBinding{})
 	relation.DataRelation.CleanRelations(id, constant.RelationTypeTaskTag)
@@ -281,129 +255,19 @@ func (ts *TaskService) DeleteTask(id string) bool {
 	return result.RowsAffected > 0
 }
 
-// CreateTaskWithSchedule 创建任务并校验 Cron，同时自动注册到定时调度器或广播至 Agent
-func (ts *TaskService) CreateTaskWithSchedule(param *TaskParam, executor *ExecutorService) (*models.Task, error) {
-	if param.Schedule != "" && executor != nil {
-		if err := executor.ValidateCron(param.Schedule); err != nil {
-			return nil, err
-		}
-	}
-
-	task := ts.CreateTask(param)
-	if task == nil {
-		return nil, fmt.Errorf("创建任务失败")
-	}
-
-	if executor != nil {
-		if task.AgentID != nil && *task.AgentID != "" && task.Type != constant.TaskTypeAgentSyncScript {
-			if executor.agentWSManager != nil {
-				executor.agentWSManager.BroadcastTasks(*task.AgentID)
-			}
-		} else {
-			if task.Type == constant.TaskTypeAgentSyncScript {
-				GetSyncWatcherService().RegisterTask(task)
-				if syncCfg := task.GetAgentSync(); syncCfg == nil || syncCfg.SyncMode != constant.SyncModeRealtime {
-					executor.AddCronTask(task)
-				}
-			} else {
-				executor.AddCronTask(task)
-			}
-		}
-	}
-	return task, nil
-}
-
-// UpdateTaskWithSchedule 更新任务并更新 Cron 调度或广播至 Agent
-func (ts *TaskService) UpdateTaskWithSchedule(id string, param *TaskParam, executor *ExecutorService) (*models.Task, error) {
-	if param.Schedule != "" && executor != nil {
-		if err := executor.ValidateCron(param.Schedule); err != nil {
-			return nil, err
-		}
-	}
-
-	task := ts.UpdateTask(id, param)
-	if task == nil {
-		return nil, fmt.Errorf("更新任务失败")
-	}
-
-	if executor != nil {
-		executor.RemoveCronTask(id)
-		if utils.DerefBool(task.Enabled, true) {
-			if task.AgentID != nil && *task.AgentID != "" && task.Type != constant.TaskTypeAgentSyncScript {
-				if executor.agentWSManager != nil {
-					executor.agentWSManager.BroadcastTasks(*task.AgentID)
-				}
-			} else {
-				executor.AddCronTask(task)
-			}
-		}
-	}
-	return task, nil
-}
-
-// DeleteTaskWithCascade 完整的级联删除：移除 Cron、停止运行中实例、注销监听、广播 Agent 并删除数据
-func (ts *TaskService) DeleteTaskWithCascade(id string, executor *ExecutorService) bool {
-	task := ts.GetTaskByID(id)
-	if task == nil {
-		return false
-	}
-
-	if executor != nil {
-		executor.RemoveCronTask(id)
-		executor.GetScheduler().StopTask(id)
-	}
-	GetSyncWatcherService().UnregisterTask(id)
-
-	if task.Type == constant.TaskTypeApp && executor != nil {
-		var childTaskIDs []string
-		database.DB.Model(&models.Task{}).Where("source_id = ? AND type = ?", id, constant.TaskTypeNormal).Pluck("id", &childTaskIDs)
-		for _, cid := range childTaskIDs {
-			executor.RemoveCronTask(cid)
-			executor.GetScheduler().StopTask(cid)
-		}
-	}
-
-	success := ts.DeleteTask(id)
-	if success && task.AgentID != nil && *task.AgentID != "" && executor != nil && executor.agentWSManager != nil {
-		executor.agentWSManager.BroadcastTasks(*task.AgentID)
-	}
-	return success
-}
-
 func (ts *TaskService) BatchDeleteTasks(ids []string) int64 {
 	if len(ids) == 0 {
 		return 0
 	}
 
-	var tasks []models.Task
-	database.DB.Where("id IN ?", ids).Find(&tasks)
+	// 同时删除关联的通知推送设置与孤儿标签
+	database.DB.Where("type = ? AND data_id IN ?", constant.BindingTypeTask, ids).Delete(&models.NotifyBinding{})
+	relation.DataRelation.CleanRelationsBatch(ids, constant.RelationTypeTaskTag)
+	relation.DataRelation.CleanRelationsBatch(ids, constant.RelationTypeTaskEnv)
 
-	var normalIDs []string
-	var deletedCount int64
-	for i := range tasks {
-		t := &tasks[i]
-		if t.Type == constant.TaskTypeApp {
-			_, _ = app.CleanAppTaskAndData(t, app.AppRemoveOptions{
-				CleanData: true,
-				CleanEnvs: true,
-			}, nil)
-			deletedCount++
-		} else {
-			normalIDs = append(normalIDs, t.ID)
-		}
-	}
+	result := database.DB.Unscoped().Where("id IN ?", ids).Delete(&models.Task{})
 
-	if len(normalIDs) > 0 {
-		// 同时删除关联的通知推送设置与孤儿标签
-		database.DB.Where("type = ? AND data_id IN ?", constant.BindingTypeTask, normalIDs).Delete(&models.NotifyBinding{})
-		relation.DataRelation.CleanRelationsBatch(normalIDs, constant.RelationTypeTaskTag)
-		relation.DataRelation.CleanRelationsBatch(normalIDs, constant.RelationTypeTaskEnv)
-
-		result := database.DB.Unscoped().Where("id IN ?", normalIDs).Delete(&models.Task{})
-		deletedCount += result.RowsAffected
-	}
-
-	return deletedCount
+	return result.RowsAffected
 }
 
 // BatchUpdateTasks 批量更新任务配置及环境版本
@@ -464,13 +328,6 @@ func (ts *TaskService) BatchUpdateTasks(req vo.TaskBatchUpdateReq) (int64, []str
 
 	var updatedIDs []string
 	fields := req.UpdateFields
-	if fields.AgentID != nil && *fields.AgentID != "" {
-		for _, task := range tasks {
-			if task.TriggerType == constant.TriggerTypeWebhook {
-				return 0, nil, fmt.Errorf("Webhook 仅支持本机普通任务")
-			}
-		}
-	}
 
 	for _, task := range tasks {
 		selectCols := []string{"UpdatedAt"}
@@ -542,18 +399,6 @@ func (ts *TaskService) BatchUpdateTasks(req vo.TaskBatchUpdateReq) (int64, []str
 		if fields.PostCommand != nil {
 			task.PostCommand = models.BigText(*fields.PostCommand)
 			selectCols = append(selectCols, "PostCommand")
-		}
-
-		// 5. 更新 AgentID
-		if fields.AgentID != nil {
-			task.AgentID = fields.AgentID
-			selectCols = append(selectCols, "AgentID")
-			if *fields.AgentID != "" {
-				task.WorkDir = constant.CleanAgentWorkDir(task.WorkDir)
-			} else {
-				task.WorkDir = constant.NormalizeScriptPath(task.WorkDir)
-			}
-			selectCols = append(selectCols, "WorkDir")
 		}
 
 		// 6. 更新标签

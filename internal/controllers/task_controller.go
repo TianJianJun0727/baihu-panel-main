@@ -9,27 +9,24 @@ import (
 	"github.com/engigu/baihu-panel/internal/logger"
 	"github.com/engigu/baihu-panel/internal/models"
 	"github.com/engigu/baihu-panel/internal/models/vo"
-	"github.com/engigu/baihu-panel/internal/services"
-	"github.com/engigu/baihu-panel/internal/services/app"
 	"github.com/engigu/baihu-panel/internal/services/tasks"
 	"github.com/engigu/baihu-panel/internal/utils"
 
-	"github.com/gin-gonic/gin"
 	"os"
+
+	"github.com/gin-gonic/gin"
 )
 
 type TaskController struct {
 	webhooks        webhookQueue
 	taskService     *tasks.TaskService
 	executorService *tasks.ExecutorService
-	agentWSManager  *services.AgentWSManager
 }
 
 func NewTaskController(taskService *tasks.TaskService, executorService *tasks.ExecutorService) *TaskController {
 	return &TaskController{
 		taskService:     taskService,
 		executorService: executorService,
-		agentWSManager:  services.GetAgentWSManager(),
 	}
 }
 
@@ -100,14 +97,13 @@ func (tc *TaskController) CreateTask(c *gin.Context) {
 		return
 	}
 
-	// 普通任务需要命令 (仓库同步和Agent同步任务除外)
-	if req.Type != constant.TaskTypeRepo && req.Type != constant.TaskTypeAgentSyncScript && req.Command == "" {
+	if req.Type != constant.TaskTypeRepo && req.Command == "" {
 		utils.BadRequest(c, "命令不能为空")
 		return
 	}
 
 	if req.TriggerType == constant.TriggerTypeWebhook {
-		if !localWebhook(req.Type, req.AgentID) {
+		if req.Type != "" && req.Type != constant.TaskTypeNormal {
 			utils.BadRequest(c, "Webhook 仅支持本机普通任务")
 			return
 		}
@@ -120,13 +116,7 @@ func (tc *TaskController) CreateTask(c *gin.Context) {
 		}
 	}
 
-	// 转换为绝对路径（Agent 任务保持原样并清理可能混入的占位符）
-	workDir := req.WorkDir
-	if req.AgentID == nil || *req.AgentID == "" {
-		workDir = resolveWorkDir(req.WorkDir)
-	} else {
-		workDir = constant.CleanAgentWorkDir(req.WorkDir)
-	}
+	workDir := resolveWorkDir(req.WorkDir)
 
 	var sourceID string
 	// 如果是仓库同步任务，根据 URL 生成 SourceID 用于去重
@@ -179,7 +169,6 @@ func (tc *TaskController) CreateTask(c *gin.Context) {
 		CleanConfig:   req.CleanConfig,
 		Envs:          req.Envs,
 		Languages:     req.Languages,
-		AgentID:       req.AgentID,
 		TriggerType:   req.TriggerType,
 		WebhookDelay:  req.WebhookDelay,
 		RetryCount:    req.RetryCount,
@@ -188,14 +177,6 @@ func (tc *TaskController) CreateTask(c *gin.Context) {
 		SourceID:      sourceID,
 		PinType:       req.PinType,
 		Enabled:       true,
-	}
-
-	if param.Type == constant.TaskTypeAgentSyncScript && (param.Command == "" || strings.HasPrefix(param.Command, "[AgentSync]")) {
-		tempTask := &models.Task{
-			AgentID:       param.AgentID,
-			UnifiedConfig: models.BigText(param.UnifiedConfig),
-		}
-		param.Command = tasks.FormatAgentSyncCLI(tempTask)
 	}
 
 	var task *models.Task
@@ -211,19 +192,7 @@ func (tc *TaskController) CreateTask(c *gin.Context) {
 		task = tc.taskService.CreateTask(&param)
 	}
 
-	// 如果是 Agent 任务，通知 Agent；否则添加到本地 cron (AgentSync 任务由主控本地调度)
-	if task.AgentID != nil && *task.AgentID != "" && task.Type != constant.TaskTypeAgentSyncScript {
-		tc.agentWSManager.BroadcastTasks(*task.AgentID)
-	} else {
-		if task.Type == constant.TaskTypeAgentSyncScript {
-			tasks.GetSyncWatcherService().RegisterTask(task)
-			if syncCfg := task.GetAgentSync(); syncCfg == nil || syncCfg.SyncMode != constant.SyncModeRealtime {
-				tc.executorService.AddCronTask(task)
-			}
-		} else {
-			tc.executorService.AddCronTask(task)
-		}
-	}
+	tc.executorService.AddCronTask(task)
 
 	utils.Success(c, vo.ToTaskVO(task))
 }
@@ -246,7 +215,7 @@ func (tc *TaskController) BulkSaveTask(c *gin.Context) {
 
 	for _, req := range reqs {
 		if req.TriggerType == constant.TriggerTypeWebhook {
-			if !localWebhook(req.Type, req.AgentID) {
+			if req.Type != "" && req.Type != constant.TaskTypeNormal {
 				utils.BadRequest(c, "Webhook 仅支持本机普通任务")
 				return
 			}
@@ -267,7 +236,6 @@ func (tc *TaskController) BulkSaveTask(c *gin.Context) {
 			CleanConfig:   req.CleanConfig,
 			Envs:          req.Envs,
 			Languages:     req.Languages,
-			AgentID:       req.AgentID,
 			TriggerType:   req.TriggerType,
 			WebhookDelay:  req.WebhookDelay,
 			RetryCount:    req.RetryCount,
@@ -304,13 +272,8 @@ func (tc *TaskController) BulkSaveTask(c *gin.Context) {
 			}
 		}
 
-		// 如果是 Agent 任务，通知 Agent；否则添加到本地 cron
 		if savedTask != nil {
-			if savedTask.AgentID != nil && *savedTask.AgentID != "" {
-				tc.agentWSManager.BroadcastTasks(*savedTask.AgentID)
-			} else {
-				tc.executorService.AddCronTask(savedTask)
-			}
+			tc.executorService.AddCronTask(savedTask)
 		}
 	}
 
@@ -319,13 +282,12 @@ func (tc *TaskController) BulkSaveTask(c *gin.Context) {
 
 // GetTasks 获取任务列表
 // @Summary 获取任务列表
-// @Description 分页获取任务列表，支持按名称、Agent ID、标签、类型筛选
+// @Description 分页获取任务列表，支持按名称、标签、类型筛选
 // @Tags 任务管理
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param name query string false "任务名称"
-// @Param agent_id query string false "Agent ID"
 // @Param tags query string false "标签"
 // @Param type query string false "任务类型"
 // @Param page query int false "页码"
@@ -335,15 +297,9 @@ func (tc *TaskController) BulkSaveTask(c *gin.Context) {
 func (tc *TaskController) GetTasks(c *gin.Context) {
 	p := utils.ParsePagination(c)
 	name := c.DefaultQuery("name", "")
-	agentIDStr := c.DefaultQuery("agent_id", "")
 	tags := c.DefaultQuery("tags", "")
 	taskType := c.DefaultQuery("type", "")
 	sourceID := c.DefaultQuery("source_id", "")
-
-	var agentID *string
-	if agentIDStr != "" {
-		agentID = &agentIDStr
-	}
 
 	enabledStr := c.DefaultQuery("enabled", "")
 	var enabled *bool
@@ -358,7 +314,7 @@ func (tc *TaskController) GetTasks(c *gin.Context) {
 	sortBy := c.DefaultQuery("sort_by", "")
 	order := c.DefaultQuery("order", "")
 
-	tasks, total := tc.taskService.GetTasksWithPagination(p.Page, p.PageSize, name, agentID, tags, taskType, sourceID, enabled, sortBy, order)
+	tasks, total := tc.taskService.GetTasksWithPagination(p.Page, p.PageSize, name, tags, taskType, sourceID, enabled, sortBy, order)
 	utils.PaginatedResponse(c, vo.ToTaskVOListFromModels(tasks), total, p)
 }
 
@@ -408,12 +364,7 @@ func (tc *TaskController) UpdateTask(c *gin.Context) {
 		return
 	}
 
-	// 获取旧任务信息（用于判断 agent 变更）
 	oldTask := tc.taskService.GetTaskByID(id)
-	var oldAgentID *string
-	if oldTask != nil {
-		oldAgentID = oldTask.AgentID
-	}
 
 	var req vo.TaskUpdateReq
 
@@ -423,7 +374,7 @@ func (tc *TaskController) UpdateTask(c *gin.Context) {
 	}
 
 	if req.TriggerType == constant.TriggerTypeWebhook {
-		if !localWebhook(req.Type, req.AgentID) {
+		if req.Type != "" && req.Type != constant.TaskTypeNormal {
 			utils.BadRequest(c, "Webhook 仅支持本机普通任务")
 			return
 		}
@@ -436,24 +387,7 @@ func (tc *TaskController) UpdateTask(c *gin.Context) {
 		}
 	}
 
-	// per-app 互斥：应用主任务调度配置保存与更新流程互斥，更新进行中则拒绝保存
-	// 锁持有到保存完成，避免「检查后立即释放」的窗口内更新读到旧调度、保存又被更新用旧值回滚
-	if oldTask != nil && oldTask.Type == constant.TaskTypeApp {
-		lock, ok := app.TryLockAppRun(oldTask.ID)
-		if !ok {
-			utils.ErrorData(c, 409, "应用正在更新中，请稍后再保存调度配置", nil)
-			return
-		}
-		defer app.ReleaseAppLock(lock)
-	}
-
-	// 转换为绝对路径（Agent 任务保持原样并清理可能混入的占位符）
-	workDir := req.WorkDir
-	if req.AgentID == nil || *req.AgentID == "" {
-		workDir = resolveWorkDir(req.WorkDir)
-	} else {
-		workDir = constant.CleanAgentWorkDir(req.WorkDir)
-	}
+	workDir := resolveWorkDir(req.WorkDir)
 
 	var sourceID string
 	if req.Type == constant.TaskTypeRepo {
@@ -503,32 +437,6 @@ func (tc *TaskController) UpdateTask(c *gin.Context) {
 		sourceID = oldTask.SourceID
 	}
 
-	// 若是 MasterTask (type == constant.TaskTypeApp)，保持其专属应用目录格式 $SCRIPTS_DIR$/apps/{author}-{id}
-	if req.Type == constant.TaskTypeApp || (oldTask != nil && oldTask.Type == constant.TaskTypeApp) {
-		if oldTask != nil && oldTask.WorkDir != "" && oldTask.WorkDir != constant.ScriptsDirPlaceholder {
-			workDir = oldTask.WorkDir
-		} else if oldTask != nil {
-			manifestID := oldTask.GetManifestID()
-			author := oldTask.GetAppAuthor()
-			if manifestID != "" {
-				if author == "" {
-					author = "baihu"
-				}
-				workDir = constant.NormalizeScriptPath(app.GetAppDir(constant.ScriptsWorkDir, author, manifestID))
-			}
-		}
-		if req.UnifiedConfig != "" {
-			unified := models.ParseUnifiedTaskConfig(req.UnifiedConfig)
-			if unified.App != nil && unified.App.ManifestRaw != "" {
-				if req.Schedule != "" {
-					unified.App.Schedule = req.Schedule
-				}
-				unified.App.ManifestRaw = app.SyncManifestYAMLWithConfig(unified.App.ManifestRaw, unified.App)
-				req.UnifiedConfig = unified.ToJSON()
-			}
-		}
-	}
-
 	param := tasks.TaskParam{
 		Name:          req.Name,
 		Remark:        req.Remark,
@@ -544,7 +452,6 @@ func (tc *TaskController) UpdateTask(c *gin.Context) {
 		CleanConfig:   req.CleanConfig,
 		Envs:          req.Envs,
 		Languages:     req.Languages,
-		AgentID:       req.AgentID,
 		TriggerType:   req.TriggerType,
 		WebhookDelay:  req.WebhookDelay,
 		RetryCount:    req.RetryCount,
@@ -555,15 +462,6 @@ func (tc *TaskController) UpdateTask(c *gin.Context) {
 		Enabled:       req.Enabled,
 	}
 
-	if param.Type == constant.TaskTypeAgentSyncScript && (param.Command == "" || strings.HasPrefix(param.Command, "[AgentSync]")) {
-		tempTask := &models.Task{
-			ID:            id,
-			AgentID:       param.AgentID,
-			UnifiedConfig: models.BigText(param.UnifiedConfig),
-		}
-		param.Command = tasks.FormatAgentSyncCLI(tempTask)
-	}
-
 	task := tc.taskService.UpdateTask(id, &param)
 	if task == nil {
 		utils.NotFound(c, "任务不存在")
@@ -571,38 +469,7 @@ func (tc *TaskController) UpdateTask(c *gin.Context) {
 	}
 
 	// 处理任务调度
-	if task.AgentID != nil && *task.AgentID != "" && task.Type != constant.TaskTypeAgentSyncScript {
-		// Agent 任务：从本地 cron 移除，通知 Agent
-		tc.executorService.RemoveCronTask(task.ID)
-		tc.agentWSManager.BroadcastTasks(*task.AgentID)
-		// 如果 agent 变更了，也通知旧 agent
-		if oldAgentID != nil && *oldAgentID != "" && *oldAgentID != *task.AgentID {
-			tc.agentWSManager.BroadcastTasks(*oldAgentID)
-		}
-	} else {
-		// 本地任务 (包含主控向 Agent 发起的 AgentSync 同步任务)
-		if utils.DerefBool(task.Enabled, true) {
-			if task.Type == constant.TaskTypeAgentSyncScript {
-				tasks.GetSyncWatcherService().RegisterTask(task)
-				if syncCfg := task.GetAgentSync(); syncCfg == nil || syncCfg.SyncMode != constant.SyncModeRealtime {
-					tc.executorService.AddCronTask(task)
-				} else {
-					tc.executorService.RemoveCronTask(task.ID)
-				}
-			} else {
-				tc.executorService.AddCronTask(task)
-			}
-		} else {
-			if task.Type == constant.TaskTypeAgentSyncScript {
-				tasks.GetSyncWatcherService().UnregisterTask(task.ID)
-			}
-			tc.executorService.RemoveCronTask(task.ID)
-		}
-		// 如果之前是 agent 任务，通知旧 agent 移除
-		if oldAgentID != nil && *oldAgentID != "" {
-			tc.agentWSManager.BroadcastTasks(*oldAgentID)
-		}
-	}
+	tc.refreshSchedule(task)
 
 	utils.Success(c, vo.ToTaskVO(task))
 }
@@ -625,14 +492,12 @@ func (tc *TaskController) DeleteTask(c *gin.Context) {
 		return
 	}
 
-	// 获取任务信息（用于通知 agent 和物理删除校验）
 	task := tc.taskService.GetTaskByID(id)
 	if task == nil {
 		utils.NotFound(c, "任务不存在")
 		return
 	}
 
-	agentID := task.AgentID
 	deleteFiles := c.Query("delete_files") == "true"
 
 	// 如果需要删除物理文件且是仓库任务
@@ -642,27 +507,12 @@ func (tc *TaskController) DeleteTask(c *gin.Context) {
 
 	tc.executorService.RemoveCronTask(id)
 	tc.executorService.GetScheduler().StopTask(id)
-	tasks.GetSyncWatcherService().UnregisterTask(id)
-
-	// 如果是声明式应用主任务，同时停止并移除所有受控子任务的 Cron 调度
-	if task.Type == constant.TaskTypeApp {
-		var childTaskIDs []string
-		database.DB.Model(&models.Task{}).Where("source_id = ? AND type = ?", id, constant.TaskTypeNormal).Pluck("id", &childTaskIDs)
-		for _, cid := range childTaskIDs {
-			tc.executorService.RemoveCronTask(cid)
-			tc.executorService.GetScheduler().StopTask(cid)
-		}
-	}
+	tc.webhooks.cancelPending(id)
 
 	success := tc.taskService.DeleteTask(id)
 	if !success {
 		utils.NotFound(c, "任务不存在")
 		return
-	}
-
-	// 如果是 agent 任务，通知 agent
-	if agentID != nil && *agentID != "" {
-		tc.agentWSManager.BroadcastTasks(*agentID)
 	}
 
 	utils.SuccessMsg(c, "删除成功")
@@ -740,17 +590,6 @@ func (tc *TaskController) BatchUpdateTasks(c *gin.Context) {
 		// 同步受影响的任务至调度器
 		tc.executorService.SyncRepoTasks(updatedIDs, nil)
 
-		// 广播通知 Agent 更新
-		agentIDs := make(map[string]struct{})
-		for _, id := range updatedIDs {
-			task := tc.taskService.GetTaskByID(id)
-			if task != nil && task.AgentID != nil && *task.AgentID != "" {
-				agentIDs[*task.AgentID] = struct{}{}
-			}
-		}
-		for aID := range agentIDs {
-			tc.agentWSManager.BroadcastTasks(aID)
-		}
 	}
 
 	utils.Success(c, gin.H{
@@ -768,37 +607,16 @@ func (tc *TaskController) BatchDeleteTasks(c *gin.Context) {
 		return
 	}
 
-	// 收集涉及到的 AgentID
-	agentIDs := make(map[string]struct{})
 	for _, id := range req.IDs {
-		// 获取任务信息
-		task := tc.taskService.GetTaskByID(id)
-		if task != nil {
-			if task.AgentID != nil && *task.AgentID != "" {
-				agentIDs[*task.AgentID] = struct{}{}
-			}
-			if task.Type == constant.TaskTypeApp {
-				var childTaskIDs []string
-				database.DB.Model(&models.Task{}).Where("source_id = ? AND type = ?", id, constant.TaskTypeNormal).Pluck("id", &childTaskIDs)
-				for _, cid := range childTaskIDs {
-					tc.executorService.RemoveCronTask(cid)
-					tc.executorService.GetScheduler().StopTask(cid)
-				}
-			}
-		}
 
 		// 移除 cron 调度
+		tc.webhooks.cancelPending(id)
 		tc.executorService.RemoveCronTask(id)
 		tc.executorService.GetScheduler().StopTask(id)
 	}
 
 	// 执行批量删除
 	count := tc.taskService.BatchDeleteTasks(req.IDs)
-
-	// 通知受影响的 Agent
-	for agentID := range agentIDs {
-		tc.agentWSManager.BroadcastTasks(agentID)
-	}
 
 	utils.Success(c, gin.H{"count": count})
 }
@@ -813,54 +631,31 @@ func (tc *TaskController) BatchDeleteTasks(c *gin.Context) {
 // @Param name query string false "任务名称关键词"
 // @Param tags query string false "标签关键词"
 // @Param type query string false "任务类型"
-// @Param agent_id query string false "执行位置(节点ID)"
 // @Success 200 {object} utils.Response{data=map[string]int}
 // @Failure 401 {object} utils.Response "未授权"
 // @Router /tasks/batch-by-query [delete]
 func (tc *TaskController) BatchDeleteByQuery(c *gin.Context) {
 	name := c.Query("name")
-	agentIDStr := c.Query("agent_id")
 	tags := c.Query("tags")
 	taskType := c.Query("type")
 
-	var agentID *string
-	if agentIDStr != "" {
-		agentID = &agentIDStr
-	}
-
-	tasks, _ := tc.taskService.GetTasksWithPagination(1, 999999, name, agentID, tags, taskType, "", nil, "", "")
+	tasks, _ := tc.taskService.GetTasksWithPagination(1, 999999, name, tags, taskType, "", nil, "", "")
 	if len(tasks) == 0 {
 		utils.Success(c, gin.H{"count": 0})
 		return
 	}
 
 	var ids []string
-	agentIDs := make(map[string]struct{})
 	for _, task := range tasks {
 		ids = append(ids, task.ID)
-		if task.AgentID != nil && *task.AgentID != "" {
-			agentIDs[*task.AgentID] = struct{}{}
-		}
-		if task.Type == constant.TaskTypeApp {
-			var childTaskIDs []string
-			database.DB.Model(&models.Task{}).Where("source_id = ? AND type = ?", task.ID, constant.TaskTypeNormal).Pluck("id", &childTaskIDs)
-			for _, cid := range childTaskIDs {
-				tc.executorService.RemoveCronTask(cid)
-				tc.executorService.GetScheduler().StopTask(cid)
-			}
-		}
 		// 移除 cron 调度
+		tc.webhooks.cancelPending(task.ID)
 		tc.executorService.RemoveCronTask(task.ID)
 		tc.executorService.GetScheduler().StopTask(task.ID)
 	}
 
 	// 执行批量删除
 	count := tc.taskService.BatchDeleteTasks(ids)
-
-	// 通知受影响的 Agent
-	for aID := range agentIDs {
-		tc.agentWSManager.BroadcastTasks(aID)
-	}
 
 	utils.Success(c, gin.H{"count": count})
 }
@@ -948,10 +743,6 @@ func (tc *TaskController) ToggleTask(c *gin.Context) {
 		return
 	}
 
-	// 获取旧 AgentID
-	var oldAgentID *string
-	oldAgentID = task.AgentID
-
 	// 构造更新参数，仅修改 Enabled
 	param := tasks.TaskParam{
 		Name:          task.Name,
@@ -968,7 +759,6 @@ func (tc *TaskController) ToggleTask(c *gin.Context) {
 		CleanConfig:   task.CleanConfig,
 		Envs:          string(task.Envs),
 		Languages:     task.Languages,
-		AgentID:       task.AgentID,
 		TriggerType:   task.TriggerType,
 		WebhookDelay:  task.WebhookDelay,
 		RetryCount:    task.RetryCount,
@@ -986,29 +776,18 @@ func (tc *TaskController) ToggleTask(c *gin.Context) {
 	}
 
 	// 处理调度器更新
-	if updatedTask.AgentID != nil && *updatedTask.AgentID != "" && updatedTask.Type != constant.TaskTypeAgentSyncScript {
-		tc.executorService.RemoveCronTask(updatedTask.ID)
-		tc.agentWSManager.BroadcastTasks(*updatedTask.AgentID)
-	} else {
-		if req.Enabled {
-			if updatedTask.Type == constant.TaskTypeAgentSyncScript {
-				tasks.GetSyncWatcherService().RegisterTask(updatedTask)
-				if syncCfg := updatedTask.GetAgentSync(); syncCfg == nil || syncCfg.SyncMode != constant.SyncModeRealtime {
-					tc.executorService.AddCronTask(updatedTask)
-				}
-			} else {
-				tc.executorService.AddCronTask(updatedTask)
-			}
-		} else {
-			if updatedTask.Type == constant.TaskTypeAgentSyncScript {
-				tasks.GetSyncWatcherService().UnregisterTask(updatedTask.ID)
-			}
-			tc.executorService.RemoveCronTask(updatedTask.ID)
-		}
-		if oldAgentID != nil && *oldAgentID != "" && updatedTask.Type != constant.TaskTypeAgentSyncScript {
-			tc.agentWSManager.BroadcastTasks(*oldAgentID)
-		}
-	}
+	tc.refreshSchedule(updatedTask)
 
 	utils.Success(c, vo.ToTaskVO(updatedTask))
+}
+
+func (tc *TaskController) refreshSchedule(task *models.Task) {
+	if !utils.DerefBool(task.Enabled, true) || task.TriggerType != constant.TriggerTypeWebhook {
+		tc.webhooks.cancelPending(task.ID)
+	}
+	if utils.DerefBool(task.Enabled, true) {
+		tc.executorService.AddCronTask(task)
+	} else {
+		tc.executorService.RemoveCronTask(task.ID)
+	}
 }

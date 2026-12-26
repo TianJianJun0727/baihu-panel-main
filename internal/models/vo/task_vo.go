@@ -1,7 +1,6 @@
 package vo
 
 import (
-	"github.com/engigu/baihu-panel/internal/constant"
 	"github.com/engigu/baihu-panel/internal/executor"
 	"github.com/engigu/baihu-panel/internal/models"
 	"github.com/engigu/baihu-panel/internal/utils"
@@ -15,7 +14,7 @@ type TaskCreateReq struct {
 	PreCommand    string               `json:"pre_command" example:"echo 'pre'"`
 	PostCommand   string               `json:"post_command" example:"echo 'post'"`
 	Tags          string               `json:"tags" example:"test,dev"`
-	Type          string               `json:"type" example:"repo"` // 可以是 common, repo 等
+	Type          string               `json:"type" binding:"omitempty,oneof=task repo" example:"repo"` // 可以是 common, repo 等
 	UnifiedConfig string               `json:"unified_config" swaggertype:"string"`
 	Schedule      string               `json:"schedule" example:"0 0 * * *"`
 	Timeout       int                  `json:"timeout" example:"3600"`
@@ -23,7 +22,6 @@ type TaskCreateReq struct {
 	CleanConfig   string               `json:"clean_config" example:"true"`
 	Envs          string               `json:"envs" example:"{\"ENV_VAR\":\"value\"}"`
 	Languages     models.TaskLanguages `json:"languages"`
-	AgentID       *string              `json:"agent_id" example:"agent-1"`
 	WebhookDelay  int                  `json:"webhook_delay" binding:"min=0,max=86400"`
 	TriggerType   string               `json:"trigger_type" example:"cron"`
 	RetryCount    int                  `json:"retry_count" example:"3"`
@@ -47,10 +45,6 @@ func (r *TaskCreateReq) GetRepoConfig() *models.RepoConfig {
 	return r.GetUnifiedConfig().GetRepo()
 }
 
-func (r *TaskCreateReq) GetAppConfig() *models.AppTaskConfig {
-	return r.GetUnifiedConfig().GetApp()
-}
-
 // TaskUpdateReq 任务更新请求
 type TaskUpdateReq struct {
 	Name          string               `json:"name" example:"测试任务"`
@@ -59,7 +53,7 @@ type TaskUpdateReq struct {
 	PreCommand    string               `json:"pre_command" example:"echo 'pre'"`
 	PostCommand   string               `json:"post_command" example:"echo 'post'"`
 	Tags          string               `json:"tags" example:"test,dev"`
-	Type          string               `json:"type" example:"repo"`
+	Type          string               `json:"type" binding:"omitempty,oneof=task repo" example:"repo"`
 	UnifiedConfig string               `json:"unified_config" swaggertype:"string"`
 	Schedule      string               `json:"schedule" example:"0 0 * * *"`
 	Timeout       int                  `json:"timeout" example:"3600"`
@@ -68,7 +62,6 @@ type TaskUpdateReq struct {
 	Envs          string               `json:"envs" example:"{\"ENV_VAR\":\"value\"}"`
 	Enabled       bool                 `json:"enabled" example:"true"`
 	Languages     models.TaskLanguages `json:"languages"`
-	AgentID       *string              `json:"agent_id" example:"agent-1"`
 	WebhookDelay  int                  `json:"webhook_delay" binding:"min=0,max=86400"`
 	TriggerType   string               `json:"trigger_type" example:"cron"`
 	RetryCount    int                  `json:"retry_count" example:"3"`
@@ -92,10 +85,6 @@ func (r *TaskUpdateReq) GetRepoConfig() *models.RepoConfig {
 	return r.GetUnifiedConfig().GetRepo()
 }
 
-func (r *TaskUpdateReq) GetAppConfig() *models.AppTaskConfig {
-	return r.GetUnifiedConfig().GetApp()
-}
-
 // TaskBatchUpdateFields 批量更新的具体字段内容
 type TaskBatchUpdateFields struct {
 	LanguageUpdateMode string               `json:"language_update_mode"` // "replace" (替换对应语言版本) 或 "overwrite" (完全重置)
@@ -105,7 +94,6 @@ type TaskBatchUpdateFields struct {
 	TagMode            *string              `json:"tag_mode,omitempty"`
 	PreCommand         *string              `json:"pre_command,omitempty"`
 	PostCommand        *string              `json:"post_command,omitempty"`
-	AgentID            *string              `json:"agent_id,omitempty"`
 	RetryCount         *int                 `json:"retry_count,omitempty"`
 	RetryInterval      *int                 `json:"retry_interval,omitempty"`
 	RandomRange        *int                 `json:"random_range,omitempty"`
@@ -117,9 +105,9 @@ type TaskBatchUpdateFields struct {
 // TaskBatchUpdateFilter 批量更新的筛选条件
 type TaskBatchUpdateFilter struct {
 	Tag             string `json:"tag"`
-	HasLanguage     string `json:"has_language"`     // 原有环境语言名称 (如 "node")
-	LanguageVersion string `json:"language_version"` // 原有环境语言版本 (可选，如 "18.12.0")
-	Type            string `json:"type"`             // 任务类型
+	HasLanguage     string `json:"has_language"`                             // 原有环境语言名称 (如 "node")
+	LanguageVersion string `json:"language_version"`                         // 原有环境语言版本 (可选，如 "18.12.0")
+	Type            string `json:"type" binding:"omitempty,oneof=task repo"` // 任务类型
 }
 
 // TaskBatchUpdateReq 任务批量更新请求
@@ -138,7 +126,7 @@ type TaskVO struct {
 	PreCommand    string               `json:"pre_command"`
 	PostCommand   string               `json:"post_command"`
 	Tags          string               `json:"tags"`
-	Type          string               `json:"type"`
+	Type          string               `json:"type" binding:"omitempty,oneof=task repo"`
 	WebhookDelay  int                  `json:"webhook_delay" binding:"min=0,max=86400"`
 	TriggerType   string               `json:"trigger_type"`
 	UnifiedConfig string               `json:"unified_config"`
@@ -148,7 +136,6 @@ type TaskVO struct {
 	CleanConfig   string               `json:"clean_config"`
 	Envs          string               `json:"envs"`
 	Languages     models.TaskLanguages `json:"languages"`
-	AgentID       *string              `json:"agent_id"`
 	RepoTaskID    string               `json:"repo_task_id"`
 	SourceID      string               `json:"source_id"`
 	Enabled       bool                 `json:"enabled"`
@@ -169,9 +156,6 @@ func ToTaskVO(task *models.Task) *TaskVO {
 		return nil
 	}
 	workDir := task.WorkDir
-	if task.AgentID != nil && *task.AgentID != "" {
-		workDir = constant.CleanAgentWorkDir(workDir)
-	}
 	return &TaskVO{
 		ID:            task.ID,
 		Name:          task.Name,
@@ -190,7 +174,6 @@ func ToTaskVO(task *models.Task) *TaskVO {
 		CleanConfig:   task.CleanConfig,
 		Envs:          string(task.Envs),
 		Languages:     task.Languages,
-		AgentID:       task.AgentID,
 		RepoTaskID:    task.RepoTaskID,
 		SourceID:      task.SourceID,
 		Enabled:       utils.DerefBool(task.Enabled, true),
@@ -239,7 +222,6 @@ type TaskLogVO struct {
 	TaskName    string            `json:"task_name"`
 	TaskDeleted bool              `json:"task_deleted,omitempty"`
 	TaskType    string            `json:"task_type"`
-	AgentID     *string           `json:"agent_id"`
 	Command     string            `json:"command"`
 	Error       string            `json:"error"`
 	Status      string            `json:"status"`
@@ -262,7 +244,6 @@ func ToTaskLogVO(log *models.TaskLog) *TaskLogVO {
 		ID:        log.ID,
 		TaskID:    log.TaskID,
 		TaskName:  log.TaskName,
-		AgentID:   log.AgentID,
 		Command:   string(log.Command),
 		Error:     string(log.Error),
 		Status:    log.Status,

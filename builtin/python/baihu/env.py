@@ -136,7 +136,7 @@ def delete_env(id):
 
 def upsert_secret(name, value, remark="", enabled=True, tags=""):
     """
-    按变量名创建或更新机密变量。
+    按变量名创建或更新加密变量。
     """
     if not name:
         raise ValueError("变量名不能为空")

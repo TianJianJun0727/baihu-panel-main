@@ -266,23 +266,23 @@ func TestTUI_SequentialExecution(t *testing.T) {
 	newM, _ := m.Update(tea.WindowSizeMsg{Width: 110, Height: 30})
 	m = newM.(*tui.Model)
 
-	// 1. 模拟执行 app 命令
-	appSpec := tui.FindCommandSpec("app")
-	newM, _ = m.SelectCommandForTest(appSpec)
+	// 1. 模拟执行 task 命令
+	taskSpec := tui.FindCommandSpec("task")
+	newM, _ = m.SelectCommandForTest(taskSpec)
 	m = newM.(*tui.Model)
 
 	// 模拟执行完成返回大量表格数据
-	appOutput := `应用标识 (ID) | 应用名称 | 版本 | 分类 | 生效场景 | 安装时间
+	taskOutput := `任务标识 (ID) | 任务名称 | 版本 | 分类 | 生效场景 | 安装时间
 ========================================================================================
 dalpi68c5br5ph049mk0 | B站全自动化助手 (BilibiliToolPro) | 4.2.3 | 福利签到 | minimal | 2026-09-17 15:39
 dal1028c5br1bs08m4d0 | 京东全功能自动化助手 (JDPro) | 1.0.0 | 福利签到 | standard | 2026-09-16 11:42`
 
 	// 模拟触发异步任务完成
-	m.AppendLog(tui.LogExec, ">> baihu app list")
-	for _, line := range strings.Split(appOutput, "\n") {
+	m.AppendLog(tui.LogExec, ">> baihu task list")
+	for _, line := range strings.Split(taskOutput, "\n") {
 		m.AppendLog(tui.LogOutput, line)
 	}
-	m.AppendLog(tui.LogSuccess, "指令 [app list] 执行完成 (耗时: 120ms)")
+	m.AppendLog(tui.LogSuccess, "指令 [task list] 执行完成 (耗时: 120ms)")
 
 	// 2. 模拟随后直接执行 version 命令
 	verSpec := tui.FindCommandSpec("version")

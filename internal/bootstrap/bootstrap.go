@@ -13,8 +13,6 @@ import (
 	"github.com/engigu/baihu-panel/internal/memopt"
 	"github.com/engigu/baihu-panel/internal/router"
 	"github.com/engigu/baihu-panel/internal/services"
-	"github.com/engigu/baihu-panel/internal/services/tasks"
-	"github.com/engigu/baihu-panel/internal/tunnel"
 	"github.com/engigu/baihu-panel/internal/utils"
 	"github.com/engigu/baihu-panel/internal/windows"
 
@@ -29,13 +27,7 @@ type App struct {
 func New() *App {
 	app := InitBasic()
 	app.initRouter()
-	
-	// 初始化完成后将路由引擎注入到隧道模块，以支持高性能的纯内存代理
-	tunnel.SetLocalEngine(app.Router)
-	
-	// 初始化隧道后台服务 (读取配置决定角色并启动服务)
-	tunnel.Init()
-	
+
 	// 启动系统级后台定时任务调度器
 	executor.InitSysCron()
 
@@ -81,7 +73,7 @@ func InitBasic() *App {
 		// 自动加载配置 (内部会自动处理 BH_CONFIG_PATH 环境变量与默认路径的优先级)
 		app.initConfigWithPath("")
 		app.initDatabase()
-		
+
 		logger.Infof("[System] 低于1.0.11版本升级最新版本错误指引: https://github.com/engigu/baihu-panel/issues/64")
 		globalApp = app
 	})
@@ -134,6 +126,11 @@ func (a *App) initDatabase() {
 		logger.Fatalf("Failed to init database: %v", err)
 	}
 
+	// 旧版本的远程任务不能在忽略执行节点后自动落到本机。
+	if database.DB.Migrator().HasColumn(constant.TablePrefix+"tasks", "agent_id") {
+		logger.Fatalf("检测到旧版多节点任务表，请为单机版配置独立数据库，以免远程任务在本机执行")
+	}
+
 	// 记录各个初始化阶段的时间
 	startTime := time.Now()
 
@@ -163,10 +160,6 @@ func (a *App) initRouter() {
 }
 
 func (a *App) Run() {
-	// 启动全局文件监听服务 (支持 Agent 实时热同步)
-	if err := tasks.GetSyncWatcherService().Start(); err != nil {
-		logger.Warnf("启动文件同步监听服务失败: %v", err)
-	}
 
 	// 系统各核心组件启动就绪后，直接触发一次容器 Page Cache 与运行时物理内存回收（包含启动期基础环境母盘）
 	if utils.IsRunningInDocker() {

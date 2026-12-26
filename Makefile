@@ -13,7 +13,6 @@ COMMON_VERSION_FLAGS=-X '$(PKG_CONST).Version=$(VERSION)' -X '$(PKG_CONST).Build
 
 LDFLAGS=-ldflags="$(BASE_LDFLAGS) $(COMMON_VERSION_FLAGS)"
 TRAY_LDFLAGS=-ldflags="$(BASE_LDFLAGS) -H=windowsgui $(COMMON_VERSION_FLAGS)"
-AGENT_LDFLAGS=-ldflags="$(BASE_LDFLAGS) -X 'main.Version=$(VERSION)' -X 'main.BuildTime=$(BUILD_TIME)'"
 
 TAGS_WEB=-tags web
 
@@ -94,43 +93,6 @@ release-binary:
 # Alias for backward compatibility
 build-all: release
 
-# Build agent for all platforms
-build-agent: build-agent-linux-amd64 build-agent-linux-arm64 build-agent-android-arm64 build-agent-windows-amd64 build-agent-darwin-amd64 build-agent-darwin-arm64
-	@echo "All agent packages built in data/agent/"
-	@ls -lh data/agent/baihu-agent-*
-
-
-
-build-agent-linux-amd64:
-	@mkdir -p data/agent
-	@echo "$(VERSION)" > data/agent/version.txt
-	cd agent && GOOS=linux GOARCH=amd64 $(GOBUILD) $(AGENT_LDFLAGS) -o ../data/agent/baihu-agent-linux-amd64 .
-
-build-agent-linux-arm64:
-	@mkdir -p data/agent
-	@echo "$(VERSION)" > data/agent/version.txt
-	cd agent && GOOS=linux GOARCH=arm64 $(GOBUILD) $(AGENT_LDFLAGS) -o ../data/agent/baihu-agent-linux-arm64 .
-
-build-agent-android-arm64:
-	@mkdir -p data/agent
-	@echo "$(VERSION)" > data/agent/version.txt
-	cd agent && GOOS=android GOARCH=arm64 $(GOBUILD) $(AGENT_LDFLAGS) -o ../data/agent/baihu-agent-android-arm64 .
-
-build-agent-windows-amd64:
-	@mkdir -p data/agent
-	@echo "$(VERSION)" > data/agent/version.txt
-	cd agent && GOOS=windows GOARCH=amd64 $(GOBUILD) $(AGENT_LDFLAGS) -o ../data/agent/baihu-agent-windows-amd64.exe .
-
-build-agent-darwin-amd64:
-	@mkdir -p data/agent
-	@echo "$(VERSION)" > data/agent/version.txt
-	cd agent && GOOS=darwin GOARCH=amd64 $(GOBUILD) $(AGENT_LDFLAGS) -o ../data/agent/baihu-agent-darwin-amd64 .
-
-build-agent-darwin-arm64:
-	@mkdir -p data/agent
-	@echo "$(VERSION)" > data/agent/version.txt
-	cd agent && GOOS=darwin GOARCH=arm64 $(GOBUILD) $(AGENT_LDFLAGS) -o ../data/agent/baihu-agent-darwin-arm64 .
-
 # Build Windows Tray GUI App
 release-windows-tray:
 	@mkdir -p bin
@@ -178,15 +140,6 @@ dev:
 		"go tool air" \
 		"cd web && npm ci && npm run dev"
 
-# Run agent with hot reload
-agent-dev:
-	go tool air -c agent.air.toml
-
-# Run agent
-agent-run:
-	@mkdir -p bin
-	$(GOBUILD) -o bin/baihu-agent ./agent
-	./bin/baihu-agent run -c ../agent/config.ini
 
 # Install dependencies
 deps:
@@ -247,7 +200,6 @@ help:
 	@echo "  release-windows  - Build full release binary for Windows"
 	@echo "  build-web        - Build frontend assets only"
 	@echo "  pack-webui       - Build and package custom WebUI tar.gz"
-	@echo "  build-agent      - Build agent packages (tar.gz) for all platforms"
 	@echo "  clean            - Clean built files"
 	@echo "  clean-all        - Clean local files and Docker dev environment (including volumes)"
 	@echo "  run              - Run the application locally"

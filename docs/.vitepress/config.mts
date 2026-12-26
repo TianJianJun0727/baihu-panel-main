@@ -3,7 +3,7 @@ import { defineConfig } from 'vitepress'
 // https://vitepress.dev/reference/site-config
 export default defineConfig({
     title: 'baihu-panel',
-    description: '轻量易用的定时任务面板，支持多语言脚本、依赖管理与日志查看',
+    description: '轻量易用的任务管理面板，支持多语言脚本、依赖管理与日志查看',
     base: '/baihu-panel/',
     lang: 'zh-CN',
     head: [
@@ -36,18 +36,15 @@ export default defineConfig({
             {
                 text: '功能指南',
                 items: [
-                    { text: '数据仪表', link: '/guide/dashboard' },
-                    { text: '定时任务', link: '/guide/tasks' },
-                    { text: '远程执行', link: '/guide/agents' },
-                    { text: '面板互联', link: '/guide/interconnect' },
+                    { text: '概览', link: '/guide/dashboard' },
+                    { text: '任务管理', link: '/guide/tasks' },
                     { text: '脚本管理', link: '/guide/scripts' },
-                    { text: '执行历史', link: '/guide/history' },
-                    { text: '变量机密', link: '/guide/environments' },
-                    { text: '语言依赖', link: '/guide/languages' },
-                    { text: '终端命令', link: '/guide/terminal' },
-                    { text: '消息中心', link: '/guide/notify' },
+                    { text: '执行日志', link: '/guide/history' },
+                    { text: '环境变量', link: '/guide/environments' },
+                    { text: '依赖管理', link: '/guide/languages' },
+                    { text: '在线终端', link: '/guide/terminal' },
+                    { text: '通知管理', link: '/guide/notify' },
                     { text: '仓库同步', link: '/guide/sync' },
-                    { text: '应用市场与规范', link: '/guide/app-spec' },
                     { text: '安全与登录认证', link: '/guide/security' },
                     { text: '命令行(CLI)', link: '/guide/cli' },
                     {

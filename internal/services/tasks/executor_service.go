@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -17,23 +16,11 @@ import (
 	"github.com/engigu/baihu-panel/internal/executor"
 	"github.com/engigu/baihu-panel/internal/logger"
 	"github.com/engigu/baihu-panel/internal/models"
-	"github.com/engigu/baihu-panel/internal/services/app"
 	"github.com/engigu/baihu-panel/internal/utils"
 	"github.com/engigu/baihu-panel/internal/windows"
 
 	"gorm.io/gorm"
 )
-
-// AgentWSManager 接口定义（避免循环依赖）
-type AgentWSManager interface {
-	RegisterRemoteWaiter(logID string) chan *models.AgentTaskResult
-	UnregisterRemoteWaiter(logID string)
-	SendToAgent(agentID string, msgType string, data interface{}) error
-	IsAgentOnline(agentID string) bool
-	PushAgentSync(agentID string, task *models.Task, logID string) (*executor.Result, error)
-	BroadcastTasks(agentID string)
-	BroadcastTasksToAll()
-}
 
 // SettingsService 接口定义（避免循环依赖）
 type SettingsService interface {
@@ -51,7 +38,6 @@ type EnvService interface {
 type ExecutorService struct {
 	taskService     *TaskService
 	taskLogService  *TaskLogService
-	agentWSManager  AgentWSManager
 	settingsService SettingsService
 	envService      EnvService
 	scheduler       *executor.Scheduler
@@ -69,7 +55,6 @@ func (es *ExecutorService) GetScheduler() *executor.Scheduler {
 func NewExecutorService(
 	taskService *TaskService,
 	taskLogService *TaskLogService,
-	agentWSManager AgentWSManager,
 	settingsService SettingsService,
 	envService EnvService,
 ) *ExecutorService {
@@ -79,7 +64,6 @@ func NewExecutorService(
 	es := &ExecutorService{
 		taskService:     taskService,
 		taskLogService:  taskLogService,
-		agentWSManager:  agentWSManager,
 		settingsService: settingsService,
 		envService:      envService,
 		results:         make([]executor.ExecutionResult, 0, 100),
@@ -213,7 +197,6 @@ func (h *ServerSchedulerHandler) OnTaskExecuting(req *executor.ExecutionRequest)
 	}
 
 	// 对于本地任务，Scheduler 会通过返回的 Writer 写入日志
-	// 对于远程任务，Scheduler 不会写入任何内容（由 Agent 推送至此 TL）
 	return tl, tl, nil
 }
 
@@ -277,12 +260,6 @@ func (h *ServerSchedulerHandler) OnTaskCompleted(req *executor.ExecutionRequest,
 		ExitCode:  result.ExitCode,
 		StartTime: &startTime,
 		EndTime:   &endTime,
-	}
-
-	// 如果有 AgentID，也记录下来
-	if task.AgentID != nil && *task.AgentID != "" {
-		agentID := *task.AgentID
-		taskLog.AgentID = &agentID
 	}
 
 	// 3. 处理任务完成并完整落盘（包含 Status、Duration、EndTime、Output 一次性写入）
@@ -378,12 +355,6 @@ func (h *ServerSchedulerHandler) OnTaskFailed(req *executor.ExecutionRequest, er
 		ExitCode:  1,
 		StartTime: &now,
 		EndTime:   &now,
-	}
-
-	// 补充 AgentID
-	if task != nil && task.AgentID != nil && *task.AgentID != "" {
-		agentID := *task.AgentID
-		taskLog.AgentID = &agentID
 	}
 
 	h.es.taskLogService.ProcessTaskCompletion(taskLog)
@@ -514,90 +485,18 @@ func (es *ExecutorService) ExecuteDispatcher(ctx context.Context, req *executor.
 	// 在控制台打印最终执行的脱敏命令
 	logger.Infof("[Executor] 任务最终执行命令: %s", req.MaskedCommand)
 
-	switch task.Type {
-	case constant.TaskTypeApp:
-		// 场景 B：声明式应用主任务（强制本地执行，严禁路由至远程 Agent）
-		if task.AgentID != nil && *task.AgentID != "" {
-			logger.Warnf("[Executor] 声明式应用主任务 #%s 错误关联了 AgentID %s，已强制忽略并走本机流水线", taskID, *task.AgentID)
-		}
-
-		// per-app 互斥：应用主任务的调和/手动执行与 API 更新流程互斥，更新进行中则跳过本次执行
-		lock, ok := app.TryLockAppRun(taskID)
-		if !ok {
-			return nil, fmt.Errorf("应用正在更新或另一次执行中，本次执行已跳过 (task: %s)", taskID)
-		}
-		defer app.ReleaseAppLock(lock)
-
-		// 调和漂移闸门：仅限 Cron 定时调和路径，检测上游破坏性变更
-		if req.Type == executor.TaskTypeCron {
-			if appCfg := task.GetAppConfig(); appCfg != nil {
-				if gate := app.DefaultAppService.EvaluateReconcileGate(task, appCfg); gate != nil && gate.Blocked {
-					fmt.Fprintf(stdout, "[漂移闸门] %s\n", gate.Message)
-					now := time.Now()
-					return &executor.Result{
-						Status:    constant.TaskStatusSuccess,
-						Duration:  0,
-						ExitCode:  0,
-						StartTime: now,
-						EndTime:   now,
-					}, nil
-				}
-			}
-		}
-
-		// 本地任务执行流水线
-		hooks := &LocalTaskHooks{es: es, logID: req.LogID}
-		res, execErr := executor.ExecuteWithHooks(ctx, executor.Request{
-			Command:     req.Command,
-			PreCommand:  req.PreCommand,
-			PostCommand: req.PostCommand,
-			WorkDir:     req.WorkDir,
-			Envs:        req.Envs,
-			Timeout:     req.Timeout,
-			Languages:   []map[string]string(task.Languages),
-			UseMise:     req.UseMise,
-		}, stdout, stderr, hooks)
-
-		// 执行成功后同步刷新受控子任务编排与 Cron 调度
-		if execErr == nil && res != nil && res.Status == constant.TaskStatusSuccess {
-			es.SyncAppTasks(taskID)
-		}
-		return res, execErr
-
-	case constant.TaskTypeAgentSyncScript:
-		// 场景 C：Agent 脚本同步任务
-		agentID := ""
-		if task.AgentID != nil && *task.AgentID != "" {
-			agentID = *task.AgentID
-		} else if syncCfg := task.GetAgentSync(); syncCfg != nil {
-			agentID = syncCfg.AgentID
-		}
-		if agentID == "" {
-			return nil, fmt.Errorf("AgentSync 任务缺少目标 Agent")
-		}
-		return es.agentWSManager.PushAgentSync(agentID, task, req.LogID)
-
-	default:
-		// 场景 D & E：常规任务（普通脚本任务、代码仓库同步任务等）
-		// 远程任务
-		if task.AgentID != nil && *task.AgentID != "" {
-			// 将请求中已包含的环境变量（已合并）传递给 Agent
-			return es.ExecuteRemoteForScheduler(ctx, task, req.LogID, executor.FormatEnvVars(req.Envs), req.Secrets)
-		}
-
-		// 本地任务
-		hooks := &LocalTaskHooks{es: es, logID: req.LogID}
-		return executor.ExecuteWithHooks(ctx, executor.Request{
-			Command:     req.Command,
-			PreCommand:  req.PreCommand,
-			PostCommand: req.PostCommand,
-			WorkDir:     req.WorkDir,
-			Envs:        req.Envs,
-			Timeout:     req.Timeout,
-			Languages:   []map[string]string(task.Languages),
-			UseMise:     req.UseMise, // 使用请求中的 UseMise 标志 (由调度器统一处理过)
-		}, stdout, stderr, hooks)
-	}
+	// 本地任务
+	hooks := &LocalTaskHooks{es: es, logID: req.LogID}
+	return executor.ExecuteWithHooks(ctx, executor.Request{
+		Command:     req.Command,
+		PreCommand:  req.PreCommand,
+		PostCommand: req.PostCommand,
+		WorkDir:     req.WorkDir,
+		Envs:        req.Envs,
+		Timeout:     req.Timeout,
+		Languages:   []map[string]string(task.Languages),
+		UseMise:     req.UseMise, // 使用请求中的 UseMise 标志 (由调度器统一处理过)
+	}, stdout, stderr, hooks)
 }
 
 // getIntSetting 从设置中获取整数值
@@ -690,14 +589,8 @@ func (es *ExecutorService) loadCronTasks() {
 				es.ExecuteTask(t.ID, nil)
 			}(task)
 		} else if task.TriggerType == constant.TriggerTypeCron {
-			if task.Schedule == "" || (task.AgentID != nil && *task.AgentID != "" && task.Type != constant.TaskTypeAgentSyncScript) {
+			if task.Schedule == "" {
 				continue
-			}
-			// 如果是 Agent 同步任务，纯实时模式 (realtime) 无需注册 Cron 定时调度
-			if task.Type == constant.TaskTypeAgentSyncScript {
-				if syncCfg := task.GetAgentSync(); syncCfg != nil && syncCfg.SyncMode == constant.SyncModeRealtime {
-					continue
-				}
 			}
 			err := es.AddCronTask(&task)
 			if err != nil {
@@ -779,7 +672,7 @@ func (es *ExecutorService) CreateExecutionRequest(task *models.Task, triggerType
 
 	useMise := task.UseMise()
 
-	// 特殊处理仓库同步任务与应用部署任务
+	// 特殊处理仓库同步任务
 	var tempFilePath string
 	if task.Type == constant.TaskTypeRepo {
 		repoCmd, repoWorkDir := es.BuildRepoCommand(task)
@@ -794,29 +687,6 @@ func (es *ExecutorService) CreateExecutionRequest(task *models.Task, triggerType
 				secrets = append(secrets, repoCfg.AuthToken)
 			}
 		}
-	} else if task.Type == constant.TaskTypeApp {
-		appCmd, appWorkDir, tmpFile := es.BuildAppCommand(task)
-		if appCmd != "" {
-			command = appCmd
-			if appWorkDir != "" {
-				workDir = appWorkDir
-			}
-			tempFilePath = tmpFile
-			useMise = false
-			preCommand = ""
-			postCommand = ""
-		}
-	} else if task.Type == constant.TaskTypeAgentSyncScript {
-		syncCmd, syncWorkDir := es.BuildAgentSyncCommand(task)
-		if syncCmd != "" {
-			command = syncCmd
-			if syncWorkDir != "" {
-				workDir = syncWorkDir
-			}
-		}
-		preCommand = ""
-		postCommand = ""
-		useMise = false
 	}
 
 	// 3. 统一脱敏处理
@@ -900,22 +770,6 @@ func (es *ExecutorService) SyncRepoTasks(upsertedIDs []string, deletedIDs []stri
 	}
 }
 
-// SyncAppTasks 同步指定声明式应用及其所有受控子任务在调度器中的调度状态
-func (es *ExecutorService) SyncAppTasks(masterTaskID string) {
-	if es == nil || masterTaskID == "" {
-		return
-	}
-	var appTasks []models.Task
-	database.DB.Where("id = ? OR (source_id = ? AND type = ?)", masterTaskID, masterTaskID, constant.TaskTypeNormal).Find(&appTasks)
-	var ids []string
-	for _, t := range appTasks {
-		ids = append(ids, t.ID)
-	}
-	if len(ids) > 0 {
-		es.SyncRepoTasks(ids, nil)
-	}
-}
-
 // StopTaskExecution stops a running task execution by LogID or TaskID
 func (es *ExecutorService) StopTaskExecution(id string) error {
 	var taskLog models.TaskLog
@@ -947,23 +801,6 @@ func (es *ExecutorService) StopTaskExecution(id string) error {
 	task := es.taskService.GetTaskByID(taskLog.TaskID)
 	if task == nil {
 		return fmt.Errorf("停止失败：关联的任务信息已丢失")
-	}
-
-	// 2. 远程任务逻辑
-	if task.AgentID != nil && *task.AgentID != "" {
-		// 校验 Agent 是否在线
-		if !es.agentWSManager.IsAgentOnline(*task.AgentID) {
-			return fmt.Errorf("停止失败：目标 Agent (%s) 当前离线，无法下发指令", *task.AgentID)
-		}
-
-		logger.Infof("[Executor] 请求停止远程任务 #%s (Agent #%s, LogID: %s)", task.ID, *task.AgentID, taskLog.ID)
-		err := es.agentWSManager.SendToAgent(*task.AgentID, constant.WSTypeStop, map[string]interface{}{
-			"log_id": taskLog.ID,
-		})
-		if err != nil {
-			return fmt.Errorf("下发停止指令失败: %v", err)
-		}
-		return nil
 	}
 
 	// 3. 本地任务逻辑
@@ -1108,17 +945,7 @@ func (es *ExecutorService) CheckConcurrency(taskID string) error {
 	}
 
 	if concurrency == 0 && len(goids) > 0 {
-		// 检查目标 Agent 是否开启了排队机制
-		var isAgentQueueing bool
-		if task.AgentID != nil && *task.AgentID != "" {
-			var agent models.Agent
-			if err := database.DB.Select("scheduler_config").Where("id = ?", *task.AgentID).First(&agent).Error; err == nil {
-				isAgentQueueing = agent.SchedulerConfig.StrictQueue
-			}
-		}
-		if !isAgentQueueing {
-			return fmt.Errorf("任务正在运行中，拒绝并行执行，请前往日志查看")
-		}
+		return fmt.Errorf("任务正在运行中，拒绝并行执行，请前往日志查看")
 	}
 	return nil
 }
@@ -1150,17 +977,7 @@ func (es *ExecutorService) AddRunningGo(taskID string) (int64, error) {
 
 			// 如果并发为0(禁用)且已有执行中的任务，返回错误
 			if concurrency == 0 && len(goids) > 0 {
-				// 检查目标 Agent 是否开启了排队机制
-				var isAgentQueueing bool
-				if task.AgentID != nil && *task.AgentID != "" {
-					var agent models.Agent
-					if err := tx.Select("scheduler_config").Where("id = ?", *task.AgentID).First(&agent).Error; err == nil {
-						isAgentQueueing = agent.SchedulerConfig.StrictQueue
-					}
-				}
-				if !isAgentQueueing {
-					return fmt.Errorf("task is running")
-				}
+				return fmt.Errorf("task is running")
 			}
 
 			goids = append(goids, goid)
@@ -1212,163 +1029,11 @@ func (es *ExecutorService) RemoveRunningGo(taskID string, goid int64) {
 	}
 }
 
-// ExecuteRemoteForScheduler 供 Scheduler 调用，执行远程任务并等待结果
-func (es *ExecutorService) ExecuteRemoteForScheduler(ctx context.Context, task *models.Task, logID string, envs string, secrets []string) (*executor.Result, error) {
-	agentID := *task.AgentID
-	logger.Infof("[Executor] 远程执行任务 #%s: %s (Agent #%s, LogID: %s)", task.ID, task.Name, agentID, logID)
-
-	// 1. 检查 Agent 状态
-	var agent models.Agent
-	res := database.DB.Where("id = ?", agentID).Limit(1).Find(&agent)
-	if res.Error != nil || res.RowsAffected == 0 {
-		return nil, fmt.Errorf("Agent #%s 不存在", agentID)
-	}
-	if !utils.DerefBool(agent.Enabled, true) {
-		return nil, fmt.Errorf("Agent #%s 已禁用", agentID)
-	}
-	if es.agentWSManager == nil {
-		return nil, fmt.Errorf("AgentWSManager 未初始化")
-	}
-
-	// 2. 注册结果等待者
-	resultChan := es.agentWSManager.RegisterRemoteWaiter(logID)
-	defer es.agentWSManager.UnregisterRemoteWaiter(logID)
-
-	// 3. 发送指令
-	err := es.agentWSManager.SendToAgent(agentID, constant.WSTypeExecute, map[string]interface{}{
-		"task_id":      task.ID,
-		"log_id":       logID,
-		"envs":         envs,
-		"secrets":      secrets,
-		"command":      task.Command,
-		"pre_command":  task.PreCommand,
-		"post_command": task.PostCommand,
-		"work_dir":     constant.CleanAgentWorkDir(task.WorkDir),
-	})
-	if err != nil {
-		return nil, fmt.Errorf("发送执行命令失败: %v", err)
-	}
-
-	// 4. 等待结果或超时
-	timeout := task.Timeout
-
-	start := time.Now()
-
-	var timeoutChan <-chan time.Time
-	if timeout > 0 {
-		timeoutChan = time.After(time.Duration(timeout) * time.Minute)
-	}
-
-	ticker := time.NewTicker(3 * time.Second)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case agentResult := <-resultChan:
-			return &executor.Result{
-				Output:    agentResult.Output,
-				Error:     agentResult.Error,
-				Status:    agentResult.Status,
-				Duration:  agentResult.Duration,
-				ExitCode:  agentResult.ExitCode,
-				StartTime: time.Unix(agentResult.StartTime, 0),
-				EndTime:   time.Unix(agentResult.EndTime, 0),
-			}, nil
-
-		case <-timeoutChan:
-			end := time.Now()
-			return &executor.Result{
-				Status:    constant.TaskStatusFailed,
-				Error:     "等待 Agent 结果超时",
-				Duration:  end.Sub(start).Milliseconds(),
-				ExitCode:  -1,
-				StartTime: start,
-				EndTime:   end,
-			}, fmt.Errorf("等待 Agent 结果超时")
-
-		case <-ctx.Done():
-			// 收到取消信号，向 Agent 发送停止指令
-			_ = es.agentWSManager.SendToAgent(agentID, constant.WSTypeStop, map[string]interface{}{
-				"log_id": logID,
-			})
-			end := time.Now()
-			return &executor.Result{
-				Status:    constant.TaskStatusCancelled,
-				Error:     "任务被手动停止或删除",
-				Duration:  end.Sub(start).Milliseconds(),
-				ExitCode:  -1,
-				StartTime: start,
-				EndTime:   end,
-			}, fmt.Errorf("任务被主动停止")
-
-		case <-ticker.C:
-			// 定期检查 Agent 是否在线
-			if !es.agentWSManager.IsAgentOnline(agentID) {
-				end := time.Now()
-				return &executor.Result{
-					Status:    constant.TaskStatusFailed,
-					Error:     "Agent 离线，任务被迫终止",
-					Duration:  end.Sub(start).Milliseconds(),
-					ExitCode:  -1,
-					StartTime: start,
-					EndTime:   end,
-				}, fmt.Errorf("Agent 离线")
-			}
-		}
-	}
-}
-
-// HandleAgentResult 处理来自 Agent 的异步结果
-func (es *ExecutorService) HandleAgentResult(result *models.AgentTaskResult) error {
-	// 加载机密以进行脱敏处理
-	var secrets []string
-	task := es.taskService.GetTaskByID(result.TaskID)
-	if task != nil {
-		_, secrets = es.loadEnvVars(task, task.ID, string(task.Envs))
-
-		// 如果是仓库同步任务，补充 AuthToken
-		if task.Type == constant.TaskTypeRepo {
-			if repoCfg := task.GetRepoConfig(); repoCfg != nil && repoCfg.AuthToken != "" {
-				secrets = append(secrets, repoCfg.AuthToken)
-			}
-		}
-	}
-
-	masks := append([]string{}, secrets...)
-	masks = append(masks, utils.GetSystemSecrets()...)
-	result.Command = utils.MaskSecrets(result.Command, masks)
-
-	taskLog, err := es.taskLogService.CreateTaskLogFromAgentResult(result)
-	if err != nil {
-		return err
-	}
-
-	err = es.taskLogService.ProcessTaskCompletion(taskLog)
-	if err != nil {
-		return err
-	}
-
-	// 处理重试逻辑（针对 Agent 自主触发的定时任务）
-	if task != nil {
-		isSuccess := result.Status == constant.TaskStatusSuccess
-		es.HandleTaskRetry(task, &executor.ExecutionRequest{
-			TaskID: task.ID,
-			Type:   executor.TaskTypeCron,
-			Metadata: executor.ExecutionMetadata{
-				RetryIndex: 0, // 初始上报视为第 0 次
-			},
-		}, isSuccess, result.Status, result.ExitCode)
-	}
-
-	return nil
-}
-
 // BuildRepoCommand 构建仓库同步任务的命令
 func (es *ExecutorService) BuildRepoCommand(task *models.Task) (string, string) {
 	return BuildRepoCommand(task)
 }
 
-// BuildRepoCommand 构建仓库同步任务的命令（独立函数，方便 AgentService 调用）
 func BuildRepoCommand(task *models.Task) (string, string) {
 	repoCfg := task.GetRepoConfig()
 	if repoCfg == nil {
@@ -1467,154 +1132,6 @@ func BuildRepoCommand(task *models.Task) (string, string) {
 		cmdStr = "& " + cmdStr
 	}
 	return buildRepoCommandEnvPrefix() + cmdStr, filepath.Dir(exePath)
-}
-
-// BuildAppCommand 构建应用部署与全量初始化的命令行
-func (es *ExecutorService) BuildAppCommand(task *models.Task) (string, string, string) {
-	return BuildAppCommand(task)
-}
-
-// BuildAppCommand 构建应用部署与全量初始化的命令行
-func BuildAppCommand(task *models.Task) (string, string, string) {
-	appCfg := task.GetAppConfig()
-	if appCfg == nil || appCfg.ManifestRaw == "" {
-		return "", "", ""
-	}
-
-	// 确保临时 YML 是包含最新已保存配置的定制 YML (若有 build_opts 或定制项，自动同步进 YML)
-	finalYAML := appCfg.ManifestRaw
-	if appCfg.BuildOpts != nil {
-		finalYAML = app.SyncManifestYAMLWithConfig(finalYAML, appCfg)
-	}
-
-	// 执行 app 调度时使用临时文件保存 ManifestRaw，然后使用临时 yml 执行
-	tempDir := filepath.Join(os.TempDir(), "baihu-apps")
-	_ = os.MkdirAll(tempDir, 0755)
-	tempYmlPath := filepath.Join(tempDir, fmt.Sprintf("%s.yml", task.ID))
-	if err := os.WriteFile(tempYmlPath, []byte(finalYAML), 0644); err != nil {
-		return "", "", ""
-	}
-
-	exePath := utils.GetBaihuExecutable()
-
-	args := []string{
-		"app",
-		"apply",
-		tempYmlPath,
-		// 调和路径专用：调度器已持有 per-app 锁，CLI 子进程跳过加锁，避免父子进程对同一文件锁互等自锁
-		"--no-lock",
-	}
-	// 调和落库保留已保存更新源：临时快照是本地 yml，若不回传原始 manifest_path，
-	// URL 更新源会在首次调和后被临时路径覆盖丢失（更新检测退化为 no_source）
-	if appCfg.ManifestPath != "" {
-		args = append(args, "--source-path", appCfg.ManifestPath)
-	}
-	// 自动更新（P3，design/app-update-proposal.md §10）：开关开启时调和前先经安全阀自动刷新至更新源最新版本，
-	// 引擎内每应用每日节流；安全阀拦截降级为通知并回退调和（挂起期间冻结代码同步，AppAutoRefreshSkipError.FreezeSync）
-	if appCfg.AutoUpdate {
-		args = append(args, "--refresh-manifest")
-	}
-
-	quotedArgs := make([]string, len(args))
-	for i, arg := range args {
-		quotedArgs[i] = utils.QuotePath(arg)
-	}
-
-	cmdStr := utils.QuotePath(exePath) + " " + strings.Join(quotedArgs, " ")
-	if windows.IsWindows() {
-		cmdStr = "& " + cmdStr
-	}
-	return cmdStr, filepath.Dir(exePath), tempYmlPath
-}
-
-// BuildAgentSyncCommand 构建 Agent 脚本同步任务的标准命令行
-func (es *ExecutorService) BuildAgentSyncCommand(task *models.Task) (string, string) {
-	return BuildAgentSyncCommand(task)
-}
-
-// BuildAgentSyncCommand 构建 Agent 脚本同步任务的标准命令行（独立函数）
-func BuildAgentSyncCommand(task *models.Task) (string, string) {
-	if task == nil {
-		return "", ""
-	}
-	syncCfg := task.GetAgentSync()
-	agentID := ""
-	if task.AgentID != nil && *task.AgentID != "" {
-		agentID = *task.AgentID
-	} else if syncCfg != nil {
-		agentID = syncCfg.AgentID
-	}
-
-	exePath := utils.GetBaihuExecutable()
-
-	args := []string{"agentsync"}
-	if task.ID != "" {
-		args = append(args, "--task-id", task.ID)
-	}
-	if agentID != "" {
-		args = append(args, "--agent", agentID)
-	}
-	if syncCfg != nil {
-		for _, m := range syncCfg.DirMappings {
-			src := m.SourcePath
-			dst := m.TargetPath
-			if src != "" && dst != "" {
-				args = append(args, "--mapping", fmt.Sprintf("%s:%s", src, dst))
-			}
-		}
-		if syncCfg.CleanTarget {
-			args = append(args, "--clean-target")
-		}
-		if len(syncCfg.IgnoreRules) > 0 {
-			args = append(args, "--ignore", strings.Join(syncCfg.IgnoreRules, ","))
-		}
-	}
-
-	quotedArgs := make([]string, len(args))
-	for i, arg := range args {
-		quotedArgs[i] = utils.QuotePath(arg)
-	}
-
-	cmdStr := utils.QuotePath(exePath) + " " + strings.Join(quotedArgs, " ")
-	if windows.IsWindows() {
-		cmdStr = "& " + cmdStr
-	}
-	return cmdStr, filepath.Dir(exePath)
-}
-
-// FormatAgentSyncCLI 格式化生成可读的 CLI 命令（用于展示与前端回显）
-func FormatAgentSyncCLI(task *models.Task) string {
-	if task == nil {
-		return ""
-	}
-	syncCfg := task.GetAgentSync()
-	agentID := ""
-	if task.AgentID != nil && *task.AgentID != "" {
-		agentID = *task.AgentID
-	} else if syncCfg != nil {
-		agentID = syncCfg.AgentID
-	}
-
-	args := []string{"baihu", "agentsync"}
-	if agentID != "" {
-		args = append(args, "--agent", agentID)
-	}
-	if syncCfg != nil {
-		for _, m := range syncCfg.DirMappings {
-			src := m.SourcePath
-			dst := m.TargetPath
-			if src != "" && dst != "" {
-				args = append(args, "--mapping", utils.QuotePath(fmt.Sprintf("%s:%s", src, dst)))
-			}
-		}
-		if syncCfg.CleanTarget {
-			args = append(args, "--clean-target")
-		}
-		if len(syncCfg.IgnoreRules) > 0 {
-			args = append(args, "--ignore", utils.QuotePath(strings.Join(syncCfg.IgnoreRules, ",")))
-		}
-	}
-	return strings.Join(args, " ")
 }
 
 // loadEnvVars 加载环境变量和掩码信息，支持全局注入及重名合并
@@ -1725,14 +1242,7 @@ func (es *ExecutorService) GetSystemStatsOverview() SystemStatsOverview {
 	today := time.Now().Format("2006-01-02")
 	database.DB.Model(&models.SendStats{}).Where("day = ?", today).Select("COALESCE(SUM(num), 0)").Scan(&todayExecs)
 
-	// 调度统计：本地调度 + Agent 调度
-	localScheduled := es.GetScheduledCount()
-	var agentScheduled int64
-	database.DB.Model(&models.Task{}).
-		Where("agent_id IS NOT NULL AND enabled = ?", true).
-		Count(&agentScheduled)
-
-	totalScheduled := localScheduled + int(agentScheduled)
+	totalScheduled := es.GetScheduledCount()
 	running := es.GetRunningCount()
 
 	return SystemStatsOverview{

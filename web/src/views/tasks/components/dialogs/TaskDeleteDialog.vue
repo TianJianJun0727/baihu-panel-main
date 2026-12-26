@@ -4,7 +4,7 @@ import BaihuDialog from '@/components/ui/BaihuDialog.vue'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-import { AlertTriangle, Loader2 } from 'lucide-vue-next'
+import { Loader2 } from 'lucide-vue-next'
 import type { Task } from '@/api'
 import { TASK_TYPE } from '@/constants'
 
@@ -24,59 +24,28 @@ const emit = defineEmits<{
 }>()
 
 const deleteFiles = ref(false)
-const cleanAppData = ref(true)
-const cleanAppEnvs = ref(true)
 
 watch(() => props.openDelete, (open) => {
   if (!open) {
-    cleanAppData.value = true
-    cleanAppEnvs.value = true
     deleteFiles.value = false
   }
 })
 
 function handleDeleteSingle() {
   if (props.loading) return
-  if (props.targetTask?.type === TASK_TYPE.APP) {
-    emit('confirmDelete', cleanAppData.value, cleanAppEnvs.value)
-  } else {
     emit('confirmDelete', deleteFiles.value, false)
-  }
 }
 </script>
 
 <template>
-  <!-- 单个任务/应用删除 -->
-  <BaihuDialog :open="openDelete" :title="targetTask?.type === TASK_TYPE.APP ? '确认卸载应用' : '确认删除任务'" @update:open="!loading && $emit('update:openDelete', $event)">
+  <!-- 删除单个任务 -->
+  <BaihuDialog :open="openDelete" title="确认删除任务" @update:open="!loading && $emit('update:openDelete', $event)">
     <div class="space-y-3 py-1">
       <div class="text-xs text-muted-foreground leading-relaxed">
-        确定要{{ targetTask?.type === TASK_TYPE.APP ? '卸载应用' : '删除任务' }} <b class="text-foreground font-semibold">{{ targetTask?.name }}</b> 吗？
+        确定要删除任务 <b class="text-foreground font-semibold">{{ targetTask?.name }}</b> 吗？
       </div>
 
-      <template v-if="targetTask?.type === TASK_TYPE.APP">
-        <div class="p-3 rounded-lg bg-destructive/10 border border-destructive/20 flex items-start gap-2 text-xs text-destructive">
-          <AlertTriangle class="w-4 h-4 shrink-0 mt-0.5" />
-          <div class="leading-relaxed">
-            卸载应用将移除<b>主应用与所有受控子任务</b>，并自动回收无其他引用的专属标签，该操作无法撤销。
-          </div>
-        </div>
-
-        <div class="space-y-2.5 pt-1">
-          <div class="flex items-center gap-2">
-            <Checkbox id="clean-app-data" v-model:checked="cleanAppData" :disabled="loading" />
-            <Label for="clean-app-data" class="text-xs font-medium text-foreground cursor-pointer select-none">
-              同时删除本地代码与产物文件夹
-            </Label>
-          </div>
-          <div class="flex items-center gap-2">
-            <Checkbox id="clean-app-envs" v-model:checked="cleanAppEnvs" :disabled="loading" />
-            <Label for="clean-app-envs" class="text-xs font-medium text-foreground cursor-pointer select-none">
-              同时删除应用关联的环境变量与凭证
-            </Label>
-          </div>
-        </div>
-      </template>
-      <div v-else class="text-xs text-destructive font-medium">
+      <div class="text-xs text-destructive font-medium">
         ⚠️ 此操作无法撤销。
       </div>
     </div>
@@ -92,7 +61,7 @@ function handleDeleteSingle() {
           <Button variant="ghost" size="sm" :disabled="loading" @click="$emit('update:openDelete', false)">取消</Button>
           <Button variant="destructive" size="sm" :disabled="loading" @click="handleDeleteSingle">
             <Loader2 v-if="loading" class="w-3.5 h-3.5 mr-1.5 animate-spin" />
-            <span>{{ loading ? (targetTask?.type === TASK_TYPE.APP ? '正在卸载...' : '正在删除...') : (targetTask?.type === TASK_TYPE.APP ? '确认彻底卸载' : '确定删除') }}</span>
+            <span>{{ loading ? '正在删除...' : '确定删除' }}</span>
           </Button>
         </div>
       </div>

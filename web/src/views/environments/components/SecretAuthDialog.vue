@@ -102,11 +102,11 @@ async function handleDecrypt() {
       if (res.raw_value !== undefined) {
         plainValue = res.raw_value
       } else {
-        throw new Error('未能在当前网络环境下解密机密')
+        throw new Error('无法解密变量值')
       }
     }
 
-    toast.success('机密解密成功')
+    toast.success('已解密变量值')
     emit('decrypted', { id: currentEnv.value.id, value: plainValue })
     isOpen.value = false
   } catch (err: any) {
@@ -133,8 +133,8 @@ defineExpose({
 <template>
   <BaihuDialog
     v-model:open="isOpen"
-    title="机密身份核验"
-    description="查看机密明文前需进行安全身份二次核验，数据通过本地临时 ECDH 椭圆曲线与 AES-GCM 端到端协商加密传输。"
+    title="验证身份"
+    description="请验证身份后查看加密变量的值。"
     class="sm:max-w-[420px]"
   >
     <form @submit.prevent="handleDecrypt" autocomplete="on" class="space-y-4 py-2">
@@ -149,7 +149,7 @@ defineExpose({
       />
 
       <div v-if="currentEnv" class="rounded-lg bg-muted/50 p-3 border text-xs space-y-1">
-        <div class="text-muted-foreground">待解密机密名称:</div>
+        <div class="text-muted-foreground">变量名</div>
         <div class="font-mono font-semibold text-foreground truncate">{{ currentEnv.name }}</div>
       </div>
 

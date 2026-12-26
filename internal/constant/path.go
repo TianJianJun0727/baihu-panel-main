@@ -116,20 +116,6 @@ func isCrossPlatformAbs(p string) bool {
 	return false
 }
 
-// CleanAgentWorkDir 清理并还原 Agent 任务的工作目录（移除意外混入的 $SCRIPTS_DIR$ 占位符前缀，保留原始路径格式）
-func CleanAgentWorkDir(rawPath string) string {
-	rawPath = strings.TrimSpace(rawPath)
-	if rawPath == "" || rawPath == ScriptsDirPlaceholder {
-		return ""
-	}
-	if strings.HasPrefix(rawPath, ScriptsDirPlaceholder) {
-		rel := strings.TrimPrefix(rawPath, ScriptsDirPlaceholder)
-		rel = strings.TrimPrefix(rel, "/")
-		rel = strings.TrimPrefix(rel, "\\")
-		return strings.TrimSpace(rel)
-	}
-	return rawPath
-}
 
 // NormalizeScriptPath 将任意路径归一化为以 $SCRIPTS_DIR$ 开头的逻辑路径
 // 逻辑：如果路径在当前系统的 ScriptsWorkDir (data/scripts) 目录下，归一化为 $SCRIPTS_DIR$/xxx；

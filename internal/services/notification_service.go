@@ -12,10 +12,11 @@ import (
 	"github.com/engigu/baihu-panel/internal/models"
 	"github.com/engigu/baihu-panel/internal/utils"
 
-	"github.com/engigu/baihu-panel/internal/sdk/messenger"
-	"gorm.io/gorm"
 	"regexp"
 	"strings"
+
+	"github.com/engigu/baihu-panel/internal/sdk/messenger"
+	"gorm.io/gorm"
 )
 
 // NotifyChannel 通知渠道配置
@@ -159,15 +160,9 @@ func (s *NotificationService) GetBindings() []models.NotifyBinding {
 // SaveBinding 保存事件绑定
 func (s *NotificationService) SaveBinding(binding *models.NotifyBinding) error {
 	if binding.ID == "" {
-		// 检查是否已经存在相同的绑定（按来源与规则隔离，避免手工与应用托管相互覆盖）
 		var existing models.NotifyBinding
 		query := database.DB.Where("type = ? AND event = ? AND way_id = ? AND data_id = ?",
 			binding.Type, binding.Event, binding.WayID, binding.DataID)
-		if binding.Source == "app" {
-			query = query.Where("source = ? AND rule_id = ?", "app", binding.RuleID)
-		} else {
-			query = query.Where("source IS NULL OR source = '' OR source <> ?", "app")
-		}
 		res := query.Limit(1).Find(&existing)
 		if res.Error == nil && res.RowsAffected > 0 {
 			// 如果已存在且未删除，更新现有记录（特别是 Extra 字段）
@@ -185,12 +180,11 @@ func (s *NotificationService) SaveBinding(binding *models.NotifyBinding) error {
 	return database.DB.Save(binding).Error
 }
 
-// BatchSaveBindings 批量保存事件绑定（仅操作手工绑定，保留应用托管绑定）
+// BatchSaveBindings 批量保存事件绑定
 func (s *NotificationService) BatchSaveBindings(bindingType, dataID string, bindings []models.NotifyBinding) error {
 	return database.DB.Transaction(func(tx *gorm.DB) error {
-		// 如果指定了 dataID，先清理该对象的手工绑定，保留 source='app' 的应用托管绑定
 		if dataID != "" {
-			if err := tx.Where("type = ? AND data_id = ? AND (source IS NULL OR source = '' OR source <> ?)", bindingType, dataID, "app").Delete(&models.NotifyBinding{}).Error; err != nil {
+			if err := tx.Where("type = ? AND data_id = ? ", bindingType, dataID).Delete(&models.NotifyBinding{}).Error; err != nil {
 				return err
 			}
 		}
@@ -200,11 +194,6 @@ func (s *NotificationService) BatchSaveBindings(bindingType, dataID string, bind
 			bindings[i].ID = utils.GenerateID()
 			bindings[i].Type = bindingType
 			bindings[i].DataID = dataID
-			if bindings[i].Source == "" || bindings[i].Source == "app" {
-				bindings[i].Source = "manual"
-			}
-			bindings[i].AppID = ""
-			bindings[i].RuleID = ""
 			if err := tx.Create(&bindings[i]).Error; err != nil {
 				return err
 			}
@@ -682,13 +671,6 @@ func (s *NotificationService) handleEvent(bindingType string) eventbus.Handler {
 		// 构建最终的通知标题和正文文本
 		title, text = s.buildMessage(e.Type, tmplTitleKey, tmplTextKey, title, text, prefix, payload)
 
-		// 失败通知启发式（design/app-update-proposal.md §7）：应用任务输出命中缺失变量特征时追加更新引导
-		if e.Type == constant.EventTaskFailed {
-			if taskID, ok := payload["task_id"].(string); ok {
-				text = s.appendAppEnvHint(taskID, rawOutput, text)
-			}
-		}
-
 		var cleanLog string
 		var strippedLog string
 		if rawOutput != "" {
@@ -723,7 +705,7 @@ func (s *NotificationService) handleEvent(bindingType string) eventbus.Handler {
 				if field == "" || field == "log" {
 					re, err := regexp.Compile(extra.SendWhen.Regex)
 					if err != nil {
-						logger.Warnf("[Notify] 规则 %s send_when 正则编译失败: %v", binding.RuleID, err)
+						logger.Warnf("[Notify] 规则 %s send_when 正则编译失败: %v", binding.ID, err)
 						continue
 					}
 					if !re.MatchString(strippedLog) {
@@ -781,21 +763,21 @@ func (s *NotificationService) handleEvent(bindingType string) eventbus.Handler {
 				if matched {
 					origTitle := title
 					origText := text
-					
+
 					if filter.Action == "silent" {
 						logger.Infof("[Notify] 规则 %s(%s) 拦截成功，本次通知已静默", filter.Name, filter.ID)
-						
+
 						// 保存静默拦截日志
 						eventbus.DefaultBus.Publish(eventbus.Event{
 							Type: constant.EventSchedulerLog,
 							Payload: map[string]interface{}{
-								"type": "filter",
-								"filter_id": filter.ID,
+								"type":        "filter",
+								"filter_id":   filter.ID,
 								"filter_name": filter.Name,
-								"action": "silent",
-								"title": origTitle,
-								"content": fmt.Sprintf("匹配关键字: %s\n动作: 静默拦截(丢弃通知)\n原始正文:\n%s", filter.Keyword, origText),
-								"level": constant.LogLevelWarning,
+								"action":      "silent",
+								"title":       origTitle,
+								"content":     fmt.Sprintf("匹配关键字: %s\n动作: 静默拦截(丢弃通知)\n原始正文:\n%s", filter.Keyword, origText),
+								"level":       constant.LogLevelWarning,
 							},
 						})
 						return // 静默拦截直接返回，不再下发
@@ -809,18 +791,18 @@ func (s *NotificationService) handleEvent(bindingType string) eventbus.Handler {
 							text = s.parseTemplate(filter.CustomText, payload)
 							overriddenTextByFilter = true
 						}
-						
+
 						// 保存替换内容日志
 						eventbus.DefaultBus.Publish(eventbus.Event{
 							Type: constant.EventSchedulerLog,
 							Payload: map[string]interface{}{
-								"type": "filter",
-								"filter_id": filter.ID,
+								"type":        "filter",
+								"filter_id":   filter.ID,
 								"filter_name": filter.Name,
-								"action": "custom",
-								"title": title,
-								"content": fmt.Sprintf("匹配关键字: %s\n动作: 内容修改替换\n原始标题: %s\n原始正文:\n%s\n\n新标题: %s\n新正文:\n%s", filter.Keyword, origTitle, origText, title, text),
-								"level": constant.LogLevelInfo,
+								"action":      "custom",
+								"title":       title,
+								"content":     fmt.Sprintf("匹配关键字: %s\n动作: 内容修改替换\n原始标题: %s\n原始正文:\n%s\n\n新标题: %s\n新正文:\n%s", filter.Keyword, origTitle, origText, title, text),
+								"level":       constant.LogLevelInfo,
 							},
 						})
 					}
@@ -896,64 +878,4 @@ func (s *NotificationService) getChannelsInternal() []NotifyChannel {
 		})
 	}
 	return channels
-}
-
-// --------------------------------------------------------------------------
-// 失败通知启发式（design/app-update-proposal.md §7，P2）
-// 调和窗口期「代码新、清单旧」的运行时失败多源于上游新增必填环境变量：
-// 对应用主/子任务的失败通知扫描 stderr 常见缺失变量报错特征，命中则追加更新引导，
-// 把静默失败变为有引导的提示（依托任务日志原始输出，无需额外配置）
-// --------------------------------------------------------------------------
-
-// missingEnvHintPatterns 缺失环境变量的常见 stderr 报错特征（覆盖 Python / Shell / Node 常见形态）
-var missingEnvHintPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)\bkeyerror\b`),                                     // Python: KeyError: 'XXX'
-	regexp.MustCompile(`(?i)\benviron\[`),                                      // Python: os.environ['XXX']
-	regexp.MustCompile(`(?i): *parameter (?:null or )?not set`),                // sh: XXX: parameter not set
-	regexp.MustCompile(`(?i)\bunbound variable\b`),                             // bash: XXX: unbound variable
-	regexp.MustCompile(`(?i)environment variable\s+"?[A-Za-z_][A-Za-z0-9_]*"?\s+(?:is\s+)?(?:not set|missing|required|undefined)`), // Node/Go/通用英文描述
-	regexp.MustCompile(`(?i)\bmissing required (?:environment variable|env var|env)\b`),
-	regexp.MustCompile(`(?i)环境变量[^。\n]{0,30}(?:未设置|未配置|缺失|不能为空)`), // 中文自述脚本
-}
-
-// outputLooksLikeMissingEnv 判断任务输出是否命中缺失环境变量特征
-func outputLooksLikeMissingEnv(output string) bool {
-	if output == "" {
-		return false
-	}
-	clean := stripAnsi(output)
-	for _, re := range missingEnvHintPatterns {
-		if re.MatchString(clean) {
-			return true
-		}
-	}
-	return false
-}
-
-// appendAppEnvHint 应用任务失败通知的启发式追加；非应用任务或未命中特征时原样返回，避免噪声
-func (s *NotificationService) appendAppEnvHint(taskID, output, text string) string {
-	if taskID == "" || output == "" {
-		return text
-	}
-	// 仅应用主任务与其受控子任务生效
-	var task models.Task
-	if err := database.DB.Select("type", "source_id").Where("id = ?", taskID).First(&task).Error; err != nil {
-		return text
-	}
-	isAppRelated := false
-	switch task.Type {
-	case constant.TaskTypeApp:
-		isAppRelated = true
-	case constant.TaskTypeNormal:
-		if task.SourceID != "" {
-			var master models.Task
-			if err := database.DB.Select("id").Where("id = ? AND type = ?", task.SourceID, constant.TaskTypeApp).First(&master).Error; err == nil {
-				isAppRelated = true
-			}
-		}
-	}
-	if !isAppRelated || !outputLooksLikeMissingEnv(output) {
-		return text
-	}
-	return text + "\n💡 检测到输出中存在疑似缺少环境变量的报错：可能是上游新增了必填变量，请到调度实体「详情与更新」检查应用更新"
 }

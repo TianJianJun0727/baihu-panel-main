@@ -27,17 +27,14 @@ type Controllers struct {
 	Terminal     *controllers.TerminalController
 	Settings     *controllers.SettingsController
 	Dependency   *controllers.DependencyController
-	Agent        *controllers.AgentController
 	Mise         *controllers.MiseController
 	Notification *controllers.NotificationController
 	AppLog       *controllers.AppLogController
 	SystemWS     *controllers.SystemWSController
 	WebUI        *controllers.WebUIController
 	Monitor      *controllers.MonitorController
-	Interconnect *controllers.InterconnectController
 	Data         *controllers.DataController
 	Tag          *controllers.TagController
-	App          *controllers.AppController
 }
 
 func Setup(c *Controllers) *gin.Engine {
@@ -46,7 +43,6 @@ func Setup(c *Controllers) *gin.Engine {
 	}
 	router := gin.New()
 	router.Use(middleware.GinLogger(), middleware.GinRecovery())
-	router.Use(middleware.TravelProxyMiddleware())
 
 	// 获取 URL 前缀
 	cfg := services.GetConfig()
@@ -83,8 +79,6 @@ func Setup(c *Controllers) *gin.Engine {
 	initPublicAPIRoutes(apiV1, c)     // 公开接口 (无需认证)
 	initAuthorizedAPIRoutes(apiV1, c) // 授权接口 (需 JWT)
 
-	// 4. [ location /api/agent ] Agent 相关 API 路由组
-	initAgentAPIRoutes(root, c)
 	initOpenAPIV1Routes(root, c)
 
 	// =========================================================================

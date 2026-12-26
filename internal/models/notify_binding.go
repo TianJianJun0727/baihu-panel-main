@@ -11,9 +11,6 @@ type NotifyBinding struct {
 	Event     string    `json:"event" gorm:"size:50;not null;index"`  // 事件类型
 	WayID     string    `json:"way_id" gorm:"size:20;not null;index"` // 通知渠道ID
 	DataID    string    `json:"data_id" gorm:"size:20;index"`         // 关联ID，系统事件为空，任务事件为任务ID
-	Source    string    `json:"source,omitempty" gorm:"size:20;default:'';index"` // 来源标识: ""/"manual" 手工绑定, "app" 应用托管绑定
-	AppID     string    `json:"app_id,omitempty" gorm:"size:20;index"`            // 关联主应用 TaskID（source=app 时有效）
-	RuleID    string    `json:"rule_id,omitempty" gorm:"size:64;index"`           // 应用规则 ID（source=app 时有效）
 	Extra     BigText   `json:"extra"`                                // 额外配置（对应 BindingExtra 结构）
 	CreatedAt LocalTime `json:"created_at"`
 	UpdatedAt LocalTime `json:"updated_at"`

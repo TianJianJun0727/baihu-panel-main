@@ -142,7 +142,7 @@ function updateEnvVersion(index: number, version: string) {
         </div>
 
         <p class="text-[11px] text-muted-foreground leading-relaxed">
-          未配置时将使用系统默认环境运行；如需其他语言运行时，请先在「环境依赖 - 语言依赖」中完成安装。
+          未配置时将使用系统默认环境运行；如需其他语言运行时，请先在「依赖管理」中完成安装。
         </p>
       </div>
 

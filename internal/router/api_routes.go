@@ -45,11 +45,6 @@ func initPublicAPIRoutes(api *gin.RouterGroup, c *Controllers) {
 	// 公开的站点元数据与 SSO 状态（无需认证，Public 控制器统一托管）
 	api.GET("/public/settings", c.Public.GetPublicSettings)
 
-	// 隧道模式 (被控端反向连入，使用独立 Token 做 WebSocket 鉴权)
-	api.GET("/interconnect/tunnel", c.Interconnect.HandleTunnel)
-	// 子节点主动上报监控数据 (无中间件鉴权，内部鉴权)
-	api.POST("/interconnect/report", c.Interconnect.ReportMonitorData)
-
 	// 内部使用的 API（仅限本地调用，无需 Bearer 认证）
 	internalAPI := api.Group("/internal")
 	internalAPI.Use(middleware.LocalhostOnly())
@@ -57,7 +52,6 @@ func initPublicAPIRoutes(api *gin.RouterGroup, c *Controllers) {
 		internalAPI.POST("/tasks/sync-repo-status", c.Task.SyncRepoTasks)
 		internalAPI.POST("/tasks/execute/:id", c.Executor.ExecuteTask)
 		internalAPI.POST("/tasks/toggle/:id", c.Task.ToggleTask)
-		internalAPI.POST("/agents/sync-direct", c.Agent.DirectSync)
 	}
 }
 
@@ -99,17 +93,14 @@ func initAuthorizedAPIRoutes(api *gin.RouterGroup, c *Controllers) {
 			registerTerminalRoutes(adminOnly, c)
 			registerSettingsRoutes(adminOnly, c)
 			registerDependencyRoutes(adminOnly, c)
-			registerAgentRoutes(adminOnly, c)
 			registerMiseRoutes(adminOnly, c)
 			registerNotificationRoutes(adminOnly, c)
 			registerAppLogRoutes(adminOnly, c)
 			registerSystemWSRoutes(adminOnly, c)
 			registerWebUIRoutes(adminOnly, c)
 			registerMonitorRoutes(adminOnly, c)
-			registerInterconnectRoutes(adminOnly, c)
 			registerSystemRoutes(adminOnly, c)
 			registerTagRoutes(adminOnly, c)
-			registerAppRoutes(adminOnly, c)
 		}
 	}
 
@@ -264,28 +255,6 @@ func registerDependencyRoutes(g *gin.RouterGroup, c *Controllers) {
 	}
 }
 
-func registerAgentRoutes(g *gin.RouterGroup, c *Controllers) {
-	agents := g.Group("/agents")
-	{
-		agents.GET("", c.Agent.List)
-		agents.GET("/version", c.Agent.GetVersion)
-		agents.PUT("/:id", c.Agent.Update)
-		agents.DELETE("/:id", c.Agent.Delete)
-		agents.POST("/:id/token", c.Agent.RegenerateToken)
-		agents.POST("/:id/update", c.Agent.ForceUpdate)
-		// 令牌管理
-		agents.GET("/tokens", c.Agent.ListTokens)
-		agents.POST("/tokens", c.Agent.CreateToken)
-		agents.DELETE("/tokens/:id", c.Agent.DeleteToken)
-	}
-
-	// Agent API（供前端调用，保持在 v1 下）
-	agentAPIv1 := g.Group("/agent")
-	{
-		agentAPIv1.GET("/download", c.Agent.Download)
-	}
-}
-
 func registerMiseRoutes(g *gin.RouterGroup, c *Controllers) {
 	mise := g.Group("/mise")
 	{
@@ -341,18 +310,6 @@ func registerMonitorRoutes(g *gin.RouterGroup, c *Controllers) {
 	}
 }
 
-func initAgentAPIRoutes(root *gin.RouterGroup, c *Controllers) {
-	// Agent API（供远程 Agent 调用，不使用 /v1 版本号）
-	agentAPI := root.Group("/api/agent")
-	{
-		agentAPI.POST("/heartbeat", c.Agent.Heartbeat)
-		agentAPI.GET("/tasks", c.Agent.GetTasks)
-		agentAPI.POST("/report", c.Agent.ReportResult)
-		agentAPI.GET("/download", c.Agent.Download) // 也在这里注册，兼容 Agent 调用
-		agentAPI.GET("/ws", c.Agent.WSConnect)      // WebSocket 连接
-	}
-}
-
 func registerWebUIRoutes(g *gin.RouterGroup, c *Controllers) {
 	webuiGroup := g.Group("/webui")
 	{
@@ -360,25 +317,6 @@ func registerWebUIRoutes(g *gin.RouterGroup, c *Controllers) {
 		webuiGroup.POST("/upload", c.WebUI.UploadWebUI)
 		webuiGroup.PUT("/active", c.WebUI.SetActiveWebUI)
 		webuiGroup.DELETE("/:name", c.WebUI.DeleteWebUI)
-	}
-}
-
-func registerInterconnectRoutes(g *gin.RouterGroup, c *Controllers) {
-	interconnect := g.Group("/interconnect")
-	{
-		interconnect.GET("/nodes", c.Interconnect.GetNodes)
-		interconnect.POST("/nodes", c.Interconnect.CreateNode)
-		interconnect.PUT("/nodes/:id", c.Interconnect.UpdateNode)
-		interconnect.DELETE("/nodes/:id", c.Interconnect.DeleteNode)
-		interconnect.GET("/nodes/:id/status", c.Interconnect.GetNodeStatus)
-		interconnect.POST("/sync/script", c.Interconnect.SyncScript)
-		interconnect.POST("/sync/env", c.Interconnect.SyncEnv)
-		interconnect.POST("/sync/task", c.Interconnect.SyncTask)
-
-		interconnect.GET("/child/status", c.Interconnect.GetChildStatus)
-
-		// 代理模式 (面板穿越)
-		interconnect.Any("/proxy/:node_id/*path", c.Interconnect.ProxyRequest)
 	}
 }
 
@@ -398,22 +336,5 @@ func registerTagRoutes(g *gin.RouterGroup, c *Controllers) {
 		tags.PUT("/:id", c.Tag.UpdateTag)
 		tags.DELETE("/:id", c.Tag.DeleteTag)
 		tags.GET("/:id/resources", c.Tag.GetTagResources)
-	}
-}
-
-func registerAppRoutes(g *gin.RouterGroup, c *Controllers) {
-	apps := g.Group("/apps")
-	{
-		apps.GET("", c.App.GetApps)
-		apps.GET("/updates", c.App.GetAppUpdates)
-		apps.GET("/:id", c.App.GetApp)
-		apps.POST("/apply", middleware.DemoGuard("演示模式下禁止安装或部署应用"), c.App.ApplyApp)
-		apps.POST("/:id/update", middleware.DemoGuard("演示模式下禁止更新应用"), c.App.UpdateApp)
-		apps.POST("/:id/rollback", middleware.DemoGuard("演示模式下禁止回滚应用"), c.App.RollbackApp)
-		apps.POST("/:id/auto-update", middleware.DemoGuard("演示模式下禁止修改应用自动更新设置"), c.App.SetAppAutoUpdate)
-		apps.PUT("/:id/notify-slots", middleware.DemoGuard("演示模式下禁止修改应用通知配置"), c.App.UpdateNotifySlots)
-		apps.POST("/:id/switch", middleware.DemoGuard("演示模式下禁止切换应用场景"), c.App.SwitchScenario)
-		apps.POST("/:id/rebuild", middleware.DemoGuard("演示模式下禁止重新构建应用"), c.App.RebuildApp)
-		apps.DELETE("/:id", middleware.DemoGuard("演示模式下禁止卸载应用"), c.App.RemoveApp)
 	}
 }

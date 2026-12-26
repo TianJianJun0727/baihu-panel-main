@@ -501,7 +501,7 @@ onUnmounted(() => {
     <!-- 头部问候与概览标题 -->
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
-        <h2 class="text-2xl font-bold tracking-tight">数据仪表</h2>
+        <h2 class="text-2xl font-bold tracking-tight">概览</h2>
         <p class="text-xs sm:text-sm text-muted-foreground mt-0.5 truncate">系统运行状态与任务调度指标</p>
       </div>
       <div class="shrink-0 pt-0.5 sm:pt-1">

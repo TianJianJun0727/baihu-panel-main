@@ -24,7 +24,7 @@ baihu-panel支持通过环境变量和配置文件两种核心方式进行系统
 | `BH_DB_DSN` | database.dsn | 数据库 DSN (仅 mysql/postgres, 优先级高。**需对应设置 type**) | - |
 | `BH_DB_TABLE_PREFIX` | database.table_prefix | 数据库表前缀 | baihu_ |
 | `BH_DB_SSL_MODE` | database.ssl_mode | SSL 模式: postgres 支持 disable/require/verify-ca/verify-full; mysql 支持 true/skip-verify | - |
-| `BAIHU_SECRET_KEY` | - | 系统加密秘钥，用于机密变量功能（**注：仅支持环境变量设置，不支持配置文件**） | - |
+| `BAIHU_SECRET_KEY` | - | 系统加密秘钥，用于加密变量功能（**注：仅支持环境变量设置，不支持配置文件**） | - |
 
 ---
 

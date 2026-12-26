@@ -27,8 +27,6 @@ const typeDescription = computed(() => {
   if (!props.isMixed) {
     const t = props.selectedTypes[0]
     if (t === 'repo') return '仓库同步任务'
-    if (t === 'app') return '白虎应用实体'
-    if (t === 'agent_sync_script') return 'Agent 脚本同步'
     return '普通脚本任务'
   }
   return '多类型混合'

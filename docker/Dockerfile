@@ -27,7 +27,6 @@ FROM alpine:3.19 AS build-info
 ARG VERSION
 ARG BUILD_TIME
 
-# 生成版本信息文件，确保主服务和 Agent 使用相同的值（使用东八区时间）
 RUN VERSION_VAL="${VERSION:-dev-$(TZ=Asia/Shanghai date '+%Y%m%d%H%M%S')}" && \
     BUILD_TIME_VAL="${BUILD_TIME:-$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S')}" && \
     mkdir -p /build-info && \
@@ -37,7 +36,7 @@ RUN VERSION_VAL="${VERSION:-dev-$(TZ=Asia/Shanghai date '+%Y%m%d%H%M%S')}" && \
 # ================================
 # Stage 2: Build backend
 # ================================
-FROM --platform=$BUILDPLATFORM golang:1.26 AS backend-builder
+FROM --platform=$BUILDPLATFORM golang:1.27 AS backend-builder
 
 ARG TARGETOS
 ARG TARGETARCH
@@ -74,31 +73,6 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     chmod +x build/build-go.sh && \
     ./build/build-go.sh server "${TARGETOS}" "${TARGETARCH}" /app/baihu
 
-# ================================
-# Stage 3: Build Agent (all platforms)
-# ================================
-FROM --platform=$BUILDPLATFORM golang:1.26 AS agent-builder
-
-WORKDIR /app
-
-# Copy build info
-COPY --from=build-info /build-info /build-info
-
-# Using Go build cache mount
-COPY go.mod go.sum ./
-RUN --mount=type=cache,target=/go/pkg/mod \
-    go mod download
-
-# Copy source needed for agent
-COPY internal/ ./internal/
-COPY agent/ ./agent/
-COPY build/build-go.sh ./build/build-go.sh
-
-# Build agent for all platforms and package as tar.gz
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=cache,target=/root/.cache/go-build \
-    chmod +x build/build-go.sh && \
-    ./build/build-go.sh agents /opt/agent
 # ================================
 # Stage 4: Runtime Base (公共运行时底座 - 单一真理源)
 # ================================
@@ -144,8 +118,6 @@ COPY baihu .
 # Copy frontend assets to /www/baihu
 COPY web/dist /www/baihu
 
-# Copy agent binaries to /opt/agent
-COPY data/agent /opt/agent
 
 # ================================
 # Stage 6: Full Release (本地全量构建默认末尾阶段，保持原有自包含编译)
@@ -157,7 +129,3 @@ COPY --from=backend-builder /app/baihu .
 
 # Copy frontend assets to /www/baihu (No embed in Docker)
 COPY --from=frontend-builder /app/web/dist /www/baihu
-
-# Copy agent binaries to /opt/agent
-COPY --from=agent-builder /opt/agent /opt/agent
-

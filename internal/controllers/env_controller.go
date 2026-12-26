@@ -25,9 +25,9 @@ func NewEnvController(envService *services.EnvService, userService *services.Use
 	return &EnvController{envService: envService, userService: userService}
 }
 
-// GetSecretStatus 获取加密秘钥状态
-// @Summary 获取加密秘钥状态
-// @Description 返回系统是否已配置加密秘钥
+// GetSecretStatus 获取加密密钥状态
+// @Summary 获取加密密钥状态
+// @Description 返回系统是否已配置加密密钥
 // @Tags Env
 // @Produce json
 // @Success 200 {object} utils.Response{data=bool} "成功"
@@ -70,7 +70,7 @@ func (ec *EnvController) CreateEnvVar(c *gin.Context) {
 	}
 
 	if ec.envService.HasCrossTypeConflict(req.Name, req.Type, "") {
-		conflictType := "机密"
+		conflictType := "加密变量"
 		if req.Type == constant.EnvTypeSecret {
 			conflictType = "普通"
 		}
@@ -93,9 +93,6 @@ func (ec *EnvController) CreateEnvVar(c *gin.Context) {
 		relation.DataRelation.SaveTags(envVar.ID, constant.RelationTypeEnvTag, req.Tags)
 		envVar.Tags = req.Tags
 	}
-
-	// Broadcast tasks to all agents because global envs changed
-	services.GetAgentWSManager().BroadcastTasksToAll()
 
 	utils.Success(c, vo.ToEnvVO(envVar))
 }
@@ -124,15 +121,15 @@ func (ec *EnvController) GetEnvVars(c *gin.Context) {
 	utils.PaginatedResponse(c, vo.ToEnvVOListFromModels(envVars), total, p)
 }
 
-// UpsertSecretByName 按名称创建或更新机密变量
-// @Summary 按名称创建或更新机密变量
-// @Description 按名称创建或更新 secret 类型环境变量，成功响应不返回机密值
+// UpsertSecretByName 按名称创建或编辑加密变量
+// @Summary 按名称创建或编辑加密变量
+// @Description 按名称创建或更新 secret 类型环境变量，成功响应不返回加密变量值
 // @Tags 环境变量
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param name path string true "环境变量名称"
-// @Param body body object true "机密变量信息"
+// @Param body body object true "加密变量信息"
 // @Success 200 {object} utils.Response
 // @Failure 400 {object} utils.Response
 // @Failure 401 {object} utils.Response
@@ -140,11 +137,11 @@ func (ec *EnvController) GetEnvVars(c *gin.Context) {
 // @Router /env/secret/{name} [put]
 func (ec *EnvController) UpsertSecretByName(c *gin.Context) {
 	if c.Query("token") != "" {
-		utils.Unauthorized(c, "机密更新接口仅支持 Authorization Bearer 鉴权")
+		utils.Unauthorized(c, "加密变量更新接口仅支持 Authorization Bearer 鉴权")
 		return
 	}
 	if authHeader := c.GetHeader("Authorization"); authHeader != "" && !strings.HasPrefix(authHeader, "Bearer ") {
-		utils.Unauthorized(c, "机密更新接口仅支持 Authorization Bearer 鉴权")
+		utils.Unauthorized(c, "加密变量更新接口仅支持 Authorization Bearer 鉴权")
 		return
 	}
 
@@ -161,7 +158,7 @@ func (ec *EnvController) UpsertSecretByName(c *gin.Context) {
 		return
 	}
 	if req.Type != nil {
-		utils.BadRequest(c, "机密更新接口不允许传递 type")
+		utils.BadRequest(c, "加密变量更新接口不允许传递 type")
 		return
 	}
 
@@ -180,7 +177,7 @@ func (ec *EnvController) UpsertSecretByName(c *gin.Context) {
 		case errors.Is(err, services.ErrEmptySecretValue), errors.Is(err, services.ErrInvalidSecretName):
 			utils.BadRequest(c, err.Error())
 		default:
-			utils.ServerError(c, "机密变量更新失败")
+			utils.ServerError(c, "加密变量更新失败")
 		}
 		return
 	}
@@ -275,7 +272,7 @@ func (ec *EnvController) UpdateEnvVar(c *gin.Context) {
 	}
 
 	if ec.envService.HasCrossTypeConflict(req.Name, req.Type, "") {
-		conflictType := "机密"
+		conflictType := "加密变量"
 		if req.Type == constant.EnvTypeSecret {
 			conflictType = "普通"
 		}
@@ -295,7 +292,7 @@ func (ec *EnvController) UpdateEnvVar(c *gin.Context) {
 		targetName = existing.Name
 	}
 	if ec.envService.HasCrossTypeConflict(targetName, req.Type, id) {
-		conflictType := "机密"
+		conflictType := "加密变量"
 		if req.Type == constant.EnvTypeSecret {
 			conflictType = "普通"
 		}
@@ -321,9 +318,6 @@ func (ec *EnvController) UpdateEnvVar(c *gin.Context) {
 
 	relation.DataRelation.SaveTags(envVar.ID, constant.RelationTypeEnvTag, req.Tags)
 	envVar.Tags = req.Tags
-
-	// Broadcast tasks to all agents because global envs changed
-	services.GetAgentWSManager().BroadcastTasksToAll()
 
 	utils.Success(c, vo.ToEnvVO(envVar))
 }
@@ -360,9 +354,6 @@ func (ec *EnvController) DeleteEnvVar(c *gin.Context) {
 		utils.NotFound(c, "环境变量不存在或删除失败")
 		return
 	}
-
-	// Broadcast tasks to all agents because global envs changed
-	services.GetAgentWSManager().BroadcastTasksToAll()
 
 	utils.SuccessMsg(c, "删除成功")
 }
@@ -426,7 +417,7 @@ func (ec *EnvController) BulkSaveEnv(c *gin.Context) {
 
 	for _, req := range reqs {
 		if req.Type == constant.EnvTypeSecret {
-			continue // 二次严苛拦截，机密变量不应下发/保存
+			continue // 二次严苛拦截，加密变量不应下发/保存
 		}
 
 		hidden := true
@@ -486,16 +477,15 @@ func (ec *EnvController) BulkSaveEnv(c *gin.Context) {
 		}
 	}
 
-	services.GetAgentWSManager().BroadcastTasksToAll()
 	utils.Success(c, nil)
 }
 
-// DecryptSecret 解密机密的值
-// @Description 解密机密的值。需要传入OTP码或密码进行二次校验，OTP码优先
+// DecryptSecret 解密变量的值
+// @Description 解密变量的值。需要传入OTP码或密码进行二次校验，OTP码优先
 func (ec *EnvController) DecryptSecret(c *gin.Context) {
 	id := c.Param("id")
 	if id == "" {
-		utils.BadRequest(c, "无效的机密ID")
+		utils.BadRequest(c, "无效的加密变量ID")
 		return
 	}
 
@@ -548,22 +538,22 @@ func (ec *EnvController) DecryptSecret(c *gin.Context) {
 
 	envVar := ec.envService.GetEnvVarByID(id)
 	if envVar == nil || envVar.Type != constant.EnvTypeSecret {
-		utils.NotFound(c, "机密不存在")
+		utils.NotFound(c, "加密变量不存在")
 		return
 	}
 
-	// 解密数据库存储的密文（兼容历史未加密的明文机密）
+	// 解密数据库存储的密文（兼容历史未加密的明文加密变量）
 	valStr := string(envVar.Value)
 	rawValue := valStr
 	if utils.IsSecretEncrypted(valStr) {
 		decrypted, err := utils.Decrypt(valStr)
 		if err != nil {
-			utils.BadRequest(c, "机密解密失败: "+err.Error())
+			utils.BadRequest(c, "加密变量解密失败: "+err.Error())
 			return
 		}
 		rawValue = decrypted
 	} else if valStr != "" {
-		// 历史未加密存储的明文机密，在身份鉴权通过后自动加密写回，实现无感平滑迁移
+		// 历史未加密存储的明文加密变量，在身份鉴权通过后自动加密写回，实现无感平滑迁移
 		if encValue, err := utils.Encrypt(valStr); err == nil && encValue != "" {
 			database.DB.Model(&envVar).Update("value", models.BigText(encValue))
 		}
@@ -580,7 +570,7 @@ func (ec *EnvController) DecryptSecret(c *gin.Context) {
 	// 采用现代椭圆曲线 ECDH (P-256) + AES-256-GCM 进行端到端安全传输
 	ecdhPayload, err := utils.EcdhEncrypt(req.PublicKey, rawValue)
 	if err != nil {
-		utils.BadRequest(c, "加密机密传输数据失败: "+err.Error())
+		utils.BadRequest(c, "加密加密变量传输数据失败: "+err.Error())
 		return
 	}
 

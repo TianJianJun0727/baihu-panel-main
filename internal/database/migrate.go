@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	"github.com/engigu/baihu-panel/internal/constant"
+	"github.com/engigu/baihu-panel/internal/database/migrate_scripts"
 	"github.com/engigu/baihu-panel/internal/logger"
 	"github.com/engigu/baihu-panel/internal/models"
-	"github.com/engigu/baihu-panel/internal/database/migrate_scripts"
 	"github.com/rs/xid"
 )
 
@@ -24,15 +24,12 @@ var allModels = []interface{}{
 	&models.Setting{},
 	&models.SendStats{},
 	&models.Dependency{},
-	&models.Agent{},
-	&models.AgentToken{},
 	&models.Language{},
 	&models.NotifyWay{},
 	&models.NotifyBinding{},
 	&models.NotifyFilter{},
 	&models.DataRelation{},
 	&models.DataStorage{},
-	&models.InterconnectNode{},
 	&models.UserSSOBinding{},
 }
 
@@ -44,7 +41,7 @@ func Migrate() error {
 		res := DB.Where(&models.Setting{Section: constant.SectionSystem, Key: constant.KeySchemaSignature}).Limit(1).Find(&sigSetting)
 		if res.RowsAffected > 0 && string(sigSetting.Value) == sig {
 			logger.Info("[Database] 模型指纹一致，跳过自动表结构同步")
-			
+
 			// 即使表结构一致，也要执行后置数据迁移（内部有幂等检查），防止有漏网之鱼
 			logger.Info("[Database] 正在执行后置数据迁移...")
 			if err := postMigrations(); err != nil {
@@ -117,15 +114,6 @@ func getModelSignature(models []interface{}) string {
 
 // preMigrations 前置结构迁移，处理 AutoMigrate 无法自动解决的变更
 func preMigrations() error {
-	// 检查 ql_tokens 表是否存在
-	if DB.Migrator().HasTable(constant.TableMigrateQlTokens) {
-		// 如果 code 列存在，且 token 列不存在，则重命名
-		if DB.Migrator().HasColumn(&models.AgentToken{}, constant.ColumnMigrateQlTokenCode) {
-			if err := DB.Migrator().RenameColumn(&models.AgentToken{}, constant.ColumnMigrateQlTokenCode, constant.ColumnMigrateQlTokenToken); err != nil {
-				logger.Debugf("[Database] 重命名 ql_tokens.code 失败: %v", err)
-			}
-		}
-	}
 	// 移除 deps 表中的 type 字段（如果存在）
 	if DB.Migrator().HasColumn(&models.Dependency{}, constant.ColumnMigrateDependencyType) {
 		if err := DB.Migrator().DropColumn(&models.Dependency{}, constant.ColumnMigrateDependencyType); err != nil {
@@ -407,16 +395,11 @@ func migrateUnifiedTaskConfig() {
 			}
 		}
 
-		// 根据任务类型转换 repo 或 app 配置
+		// 根据任务类型转换 repo 配置
 		if t.Type == constant.TaskTypeRepo {
 			var repoCfg models.RepoConfig
 			if err := json.Unmarshal([]byte(rawCfg), &repoCfg); err == nil {
 				unified.Repo = &repoCfg
-			}
-		} else if t.Type == constant.TaskTypeApp {
-			var appCfg models.AppTaskConfig
-			if err := json.Unmarshal([]byte(rawCfg), &appCfg); err == nil {
-				unified.App = &appCfg
 			}
 		}
 

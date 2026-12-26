@@ -94,14 +94,14 @@ func (m *CronManager) AddTask(task CronTask) error {
 	useMise := task.UseMise()
 	secrets := task.GetSecrets()
 
-	// 校验并规整调度表达式（允许应用主任务/手动触发任务为空）
+	// 校验并规整调度表达式（允许手动触发任务为空）
 	validRes, err := ParseAndValidateSchedule(task.GetSchedule(), true)
 	if err != nil {
 		m.logger.Errorf("[CronManager] 任务 #%s 调度表达式非法: %v", taskID, err)
 		return err
 	}
 	if validRes.IsEmpty {
-		// 空调度（如应用主任务的调和入口、手动触发型任务）不注册 Cron；
+		// 空调度（如手动触发型任务）不注册 Cron；
 		// 旧调度已在上方移除，此处干净跳过而非报错
 		m.logger.Infof("[CronManager] 任务 %s (#%s) 无调度配置，跳过 Cron 注册", name, taskID)
 		return nil
@@ -235,7 +235,7 @@ type ScheduleValidationResult struct {
 }
 
 // ParseAndValidateSchedule 专门用于任务调度表达式的校验、5/6 位自适应与归一化
-// allowEmpty: 是否允许空调度（应用主任务/手动任务传 true，定时脚本任务传 false）
+// allowEmpty: 是否允许空调度（手动任务传 true，定时脚本任务传 false）
 func ParseAndValidateSchedule(schedule string, allowEmpty bool) (*ScheduleValidationResult, error) {
 	raw := strings.TrimSpace(schedule)
 	if raw == "" {

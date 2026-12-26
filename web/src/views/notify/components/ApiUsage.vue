@@ -425,7 +425,7 @@ const currentExample = computed(() => {
                   核心机制
                 </div>
                 <p class="text-[10px] text-zinc-500 leading-normal">
-                  系统在执行脚本时会默认注入 <code class="text-zinc-700 dark:text-zinc-300">BHPKG_NOTIFY_TOKEN</code> & <code class="text-zinc-700 dark:text-zinc-300">BHPKG_NOTIFY_CHANNEL</code>。<strong>请确保您已在任务设置的“环境变量”或“机密”中配置了这两个同名 Key（系统会自动通过脚本环境生效）。</strong> 库会自动读取这些值，实现真正的免配置调用。
+                  系统在执行脚本时会默认注入 <code class="text-zinc-700 dark:text-zinc-300">BHPKG_NOTIFY_TOKEN</code> & <code class="text-zinc-700 dark:text-zinc-300">BHPKG_NOTIFY_CHANNEL</code>。<strong>请确保您已在任务设置的“普通变量”或“加密变量”中配置了这两个同名 Key（系统会自动通过脚本环境生效）。</strong> 库会自动读取这些值，实现真正的免配置调用。
                 </p>
               </div>
             </div>

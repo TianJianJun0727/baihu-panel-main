@@ -81,9 +81,7 @@ export const TASK_STATUS_TEXT: Record<string, string> = {
 export const TASK_TYPE = {
   ALL: 'all',
   NORMAL: 'task',
-  APP: 'app',
   REPO: 'repo',
-  AGENT_SYNC_SCRIPT: 'agent_sync_script',
 } as const
 
 export interface TaskTypeConfigItem {
@@ -113,18 +111,6 @@ export const TASK_TYPE_CONFIG = {
     bgColor: 'bg-violet-500/10',
     borderColor: 'border-violet-500/20',
   },
-  [TASK_TYPE.APP]: {
-    label: '已装应用',
-    color: 'text-emerald-500 dark:text-emerald-400',
-    bgColor: 'bg-emerald-500/10',
-    borderColor: 'border-emerald-500/20',
-  },
-  [TASK_TYPE.AGENT_SYNC_SCRIPT]: {
-    label: 'Agent同步',
-    color: 'text-amber-500 dark:text-amber-400',
-    bgColor: 'bg-amber-500/10',
-    borderColor: 'border-amber-500/20',
-  },
 } as const
 
 export function getTaskTypeConfig(type?: string): TaskTypeConfigItem {
@@ -139,18 +125,6 @@ export const TRIGGER_TYPE = {
   WEBHOOK: 'webhook',
 } as const
 
-// Agent 同步模式
-export const AGENT_SYNC_MODE = {
-  CRON: 'cron',
-  REALTIME: 'realtime',
-  HYBRID: 'hybrid',
-} as const
-
-// Agent 状态
-export const AGENT_STATUS = {
-  ONLINE: 'online',
-  OFFLINE: 'offline',
-} as const
 
 // 环境变量类型
 export const ENV_TYPE = {
@@ -175,5 +149,4 @@ export const LOG_EVENTS = {
 
 // 系统事件类型 (对应后端的 system_ws_service.go)
 export const SYSTEM_EVENTS = {
-  INTERCONNECT_CHILD_STATUS: 'interconnect_child_status',
 } as const

@@ -16,10 +16,10 @@ import (
 type EnvService struct{}
 
 var (
-	ErrEmptySecretValue    = errors.New("机密值不能为空")
-	ErrInvalidSecretName   = errors.New("新机密变量名只能包含字母、数字和下划线，且必须以字母或下划线开头")
-	ErrDuplicateSecretName = errors.New("存在多个同名机密变量，请先清理重复项")
-	ErrSecretTypeConflict  = errors.New("同名变量已存在且不是机密")
+	ErrEmptySecretValue    = errors.New("加密变量值不能为空")
+	ErrInvalidSecretName   = errors.New("新加密变量名只能包含字母、数字和下划线，且必须以字母或下划线开头")
+	ErrDuplicateSecretName = errors.New("存在多个同名加密变量，请先清理重复项")
+	ErrSecretTypeConflict  = errors.New("同名变量已存在且不是加密变量")
 )
 
 func NewEnvService() *EnvService {
@@ -208,7 +208,7 @@ func (es *EnvService) GetEnvVarsByIDs(envIDs string) []string {
 	return es.formatEnvVars(envs)
 }
 
-// GetEnvVarsAndSecretsByIDs 根据逗号分隔的ID字符串获取环境变量列表和安全机密值列表
+// GetEnvVarsAndSecretsByIDs 根据逗号分隔的ID字符串获取环境变量列表和安全加密变量值列表
 func (es *EnvService) GetEnvVarsAndSecretsByIDs(envIDs string) ([]string, []string) {
 	if envIDs == "" {
 		return nil, nil
@@ -235,7 +235,7 @@ func (es *EnvService) GetAllEnvVars() []string {
 	return es.formatEnvVars(envs)
 }
 
-// GetAllEnvVarsAndSecrets 获取系统中所有的环境变量和安全机密值列表
+// GetAllEnvVarsAndSecrets 获取系统中所有的环境变量和安全加密变量值列表
 func (es *EnvService) GetAllEnvVarsAndSecrets() ([]string, []string) {
 	var envs []models.EnvironmentVariable
 	if err := database.DB.Find(&envs).Error; err != nil {
@@ -250,7 +250,7 @@ func (es *EnvService) formatEnvVars(envs []models.EnvironmentVariable) []string 
 	return result
 }
 
-// formatEnvVarsAndSecrets 将环境变量列表格式化为 NAME=VALUE 数组，并提取明文安全机密列表
+// formatEnvVarsAndSecrets 将环境变量列表格式化为 NAME=VALUE 数组，并提取明文安全加密变量列表
 func (es *EnvService) formatEnvVarsAndSecrets(envs []models.EnvironmentVariable) ([]string, []string) {
 	return es.formatEnvVarsInternal(envs, true)
 }
@@ -278,11 +278,11 @@ func (es *EnvService) formatEnvVarsInternal(envs []models.EnvironmentVariable, i
 		value := string(env.Value)
 		if env.Type == constant.EnvTypeSecret {
 			if !includeSecret {
-				// 不包含机密时直接跳过 Secret
+				// 不包含加密变量时直接跳过 Secret
 				continue
 			}
-			// 兼容历史未加密的明文机密：解密成功后使用明文，失败则按原样处理，
-			// 但无论能否解密，都必须将最终生效值纳入脱敏列表，避免明文机密泄露到日志
+			// 兼容历史未加密的明文加密变量：解密成功后使用明文，失败则按原样处理，
+			// 但无论能否解密，都必须将最终生效值纳入脱敏列表，避免明文加密变量泄露到日志
 			if decValue, err := utils.Decrypt(value); err == nil {
 				value = decValue
 			}
@@ -396,35 +396,24 @@ func (es *EnvService) CleanEnvTags(id string) {
 	relation.DataRelation.CleanRelations(id, constant.RelationTypeEnvTag)
 }
 
-// CreateEnvVarWithTags 创建环境变量并保存标签，同时广播通知所有在线 Agent
+// CreateEnvVarWithTags 创建环境变量并保存标签
 func (es *EnvService) CreateEnvVarWithTags(name, value, remark, envType string, hidden, enabled bool, userID string, tags string) *models.EnvironmentVariable {
 	envVar := es.CreateEnvVar(name, value, remark, envType, hidden, enabled, userID)
 	if envVar != nil {
 		relation.DataRelation.SaveTags(envVar.ID, constant.RelationTypeEnvTag, tags)
 		envVar.Tags = tags
-		GetAgentWSManager().BroadcastTasksToAll()
 	}
 	return envVar
 }
 
-// UpdateEnvVarWithTags 更新环境变量并保存标签，同时广播通知所有在线 Agent
+// UpdateEnvVarWithTags 更新环境变量并保存标签
 func (es *EnvService) UpdateEnvVarWithTags(id, name, value, remark, envType string, hidden, enabled bool, tags string) *models.EnvironmentVariable {
 	envVar := es.UpdateEnvVar(id, name, value, remark, envType, hidden, enabled)
 	if envVar != nil {
 		relation.DataRelation.SaveTags(envVar.ID, constant.RelationTypeEnvTag, tags)
 		envVar.Tags = tags
-		GetAgentWSManager().BroadcastTasksToAll()
 	}
 	return envVar
-}
-
-// DeleteEnvVarWithBroadcast 删除环境变量并广播通知所有在线 Agent
-func (es *EnvService) DeleteEnvVarWithBroadcast(id string, force bool) (bool, []models.Task) {
-	success, tasks := es.DeleteEnvVar(id, force)
-	if success {
-		GetAgentWSManager().BroadcastTasksToAll()
-	}
-	return success, tasks
 }
 
 // GetDefaultAdminUserID 获取默认管理员用户 ID
@@ -437,7 +426,7 @@ func (es *EnvService) GetDefaultAdminUserID() string {
 	return "admin"
 }
 
-// SetOrUpdateEnvVar 智能设置环境变量：如果存在同名变量则更新，否则自动创建，且自动保存标签并广播通知 Agent
+// SetOrUpdateEnvVar 智能设置环境变量：如果存在同名变量则更新，否则自动创建，且自动保存标签
 func (es *EnvService) SetOrUpdateEnvVar(name, value, remark, envType string, hidden, enabled bool, userID string, tags string) (*models.EnvironmentVariable, bool) {
 	if userID == "" {
 		userID = es.GetDefaultAdminUserID()
@@ -499,7 +488,7 @@ func (es *EnvService) UpsertSecretByName(userID, name, value, remark, tags strin
 			tags,
 		)
 		if updated == nil {
-			return nil, false, errors.New("机密变量更新失败")
+			return nil, false, errors.New("加密变量更新失败")
 		}
 		return updated, false, nil
 	}
@@ -519,7 +508,7 @@ func (es *EnvService) UpsertSecretByName(userID, name, value, remark, tags strin
 		tags,
 	)
 	if created == nil {
-		return nil, false, errors.New("机密变量创建失败")
+		return nil, false, errors.New("加密变量创建失败")
 	}
 	return created, true, nil
 }

@@ -72,7 +72,7 @@ watch(activeTab, (newTab) => {
   <div class="space-y-6 h-full flex flex-col">
     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 shrink-0 px-1">
       <div class="flex flex-col shrink-0">
-        <h2 class="text-xl sm:text-2xl font-bold tracking-tight">运行日志</h2>
+        <h2 class="text-xl sm:text-2xl font-bold tracking-tight">系统日志</h2>
         <p class="text-muted-foreground text-sm">
           {{ activeTab === 'system' ? '查看系统重要运行事件' :
             activeTab === 'push' ? '查看消息推送历史记录' : 

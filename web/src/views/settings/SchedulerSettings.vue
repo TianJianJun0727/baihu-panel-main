@@ -270,7 +270,7 @@ onMounted(loadSettings)
               <Server class="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
               <div>
                 <span class="font-medium text-foreground">作用域约束：</span>
-                <span>此处配置仅对<strong>主服务 (Master)</strong> 调度引擎生效；分布式 Agent 节点的并发参数请在「节点管理」中独立设定。</span>
+<span>调度设置对本机任务生效。</span>
               </div>
             </div>
           </div>

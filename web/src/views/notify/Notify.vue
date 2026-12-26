@@ -373,7 +373,7 @@ onMounted(() => {
     <Tabs v-model="activeTab" class="w-full">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h2 class="text-xl sm:text-2xl font-bold tracking-tight">消息推送</h2>
+          <h2 class="text-xl sm:text-2xl font-bold tracking-tight">通知管理</h2>
           <p class="text-muted-foreground text-sm">配置通知渠道，绑定系统事件实现自动推送</p>
         </div>
         <TabsList class="h-9 p-0.5 bg-muted/20 border border-border/40 rounded-lg w-full sm:w-auto flex">

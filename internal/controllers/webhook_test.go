@@ -44,7 +44,7 @@ func TestWebhook(t *testing.T) {
 		t.Fatal(err)
 	}
 	ts := tasks.NewTaskService()
-	es := tasks.NewExecutorService(ts, tasks.NewTaskLogService(nil), nil, webhookSettings{}, nil)
+	es := tasks.NewExecutorService(ts, tasks.NewTaskLogService(nil), webhookSettings{}, nil)
 	defer es.Stop()
 	tc := &TaskController{taskService: ts, executorService: es}
 	r := gin.New()
@@ -67,7 +67,7 @@ func TestWebhook(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	for _, extra := range []string{`"webhook_delay":86401`, `"webhook_delay":-1`, `"agent_id":"remote"`} {
+	for _, extra := range []string{`"webhook_delay":86401`, `"webhook_delay":-1`, `"type":"app"`} {
 		post("/tasks", `{"name":"bad","command":"true","trigger_type":"webhook",`+extra+"}", "", "", 400)
 	}
 	command := `cat "$WEBHOOK_REQUEST_FILE" > "$WEBHOOK_REQUEST_ID.json"; echo "$WEBHOOK_REQUEST_FILE" >> paths`

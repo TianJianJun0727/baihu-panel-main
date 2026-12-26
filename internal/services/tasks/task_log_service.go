@@ -79,7 +79,7 @@ func (s *TaskLogService) SaveTaskLog(taskLog *models.TaskLog) error {
 		var count int64
 		database.DB.Model(&models.TaskLog{}).Where("id = ?", taskLog.ID).Count(&count)
 		if count > 0 {
-			updateFields := []string{"Status", "Duration", "ExitCode", "StartTime", "EndTime", "Output", "Error", "AgentID"}
+			updateFields := []string{"Status", "Duration", "ExitCode", "StartTime", "EndTime", "Output", "Error"}
 			if taskLog.TaskName != "" {
 				updateFields = append(updateFields, "TaskName")
 			}
@@ -206,53 +206,6 @@ func (s *TaskLogService) ProcessTaskCompletion(taskLog *models.TaskLog) error {
 	go s.CleanTaskLogs(taskLog.TaskID)
 
 	return nil
-}
-
-// CreateTaskLogFromAgentResult 从 Agent 结果创建任务日志
-func (s *TaskLogService) CreateTaskLogFromAgentResult(result *models.AgentTaskResult) (*models.TaskLog, error) {
-	// 裁剪并压缩输出
-	trimmedOutput := utils.TrimLog(result.Output, constant.MaxLogSize)
-	compressed, err := utils.CompressToBase64(trimmedOutput)
-	if err != nil {
-		logger.Errorf("[TaskLog] 压缩日志失败: %v", err)
-		compressed = ""
-	}
-
-	logID := result.LogID
-	if logID == "" {
-		logID = utils.GenerateID()
-	}
-
-	var name string
-	if result.TaskID != "" {
-		database.DB.Model(&models.Task{}).Where("id = ?", result.TaskID).Pluck("name", &name)
-	}
-
-	taskLog := &models.TaskLog{
-		ID:        logID,
-		TaskID:    result.TaskID,
-		TaskName:  name,
-		AgentID:   &result.AgentID,
-		Command:   models.BigText(result.Command),
-		Output:    models.BigText(compressed),
-		Error:     models.BigText(result.Error),
-		Status:    result.Status,
-		Duration:  result.Duration,
-		ExitCode:  result.ExitCode,
-		CreatedAt: models.Now(),
-	}
-
-	// 处理开始和结束时间
-	if result.StartTime > 0 {
-		startTime := models.LocalTime(time.Unix(result.StartTime, 0))
-		taskLog.StartTime = &startTime
-	}
-	if result.EndTime > 0 {
-		endTime := models.LocalTime(time.Unix(result.EndTime, 0))
-		taskLog.EndTime = &endTime
-	}
-
-	return taskLog, nil
 }
 
 // CreateTaskLogFromLocalExecution 从本地执行结果创建任务日志
@@ -423,7 +376,6 @@ func (s *TaskLogService) GetLogsWithPagination(page, pageSize int, taskID, taskN
 			TaskName:    displayName,
 			TaskDeleted: taskDeleted,
 			TaskType:    taskType,
-			AgentID:     log.AgentID,
 			Command:     string(log.Command),
 			Status:      log.Status,
 			Duration:    log.Duration,
@@ -459,4 +411,3 @@ func (s *TaskLogService) GetLogDetailByID(id string) (*vo.TaskLogVO, error) {
 
 	return logVO, nil
 }
-

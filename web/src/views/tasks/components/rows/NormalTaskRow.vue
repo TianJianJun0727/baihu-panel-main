@@ -10,13 +10,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import {
   Play,
-  Square, Pencil, Trash2, ScrollText, Terminal, Monitor, Loader2, Wifi, WifiOff,
-  Zap, ZapOff, Copy, Pin, PinOff, MoreHorizontal, Wrench, Package, FolderSync
+  Square, Pencil, Trash2, ScrollText, Terminal, Loader2,
+  Zap, ZapOff, Copy, Pin, PinOff, MoreHorizontal, Wrench
 } from 'lucide-vue-next'
 import StatusDot from '@/components/StatusDot.vue'
 import TextOverflow from '@/components/TextOverflow.vue'
-import type { Task, Agent } from '@/api'
-import { AGENT_STATUS, TRIGGER_TYPE, TASK_TYPE, TASK_TYPE_CONFIG } from '@/constants'
+import type { Task } from '@/api'
+import { TRIGGER_TYPE, TASK_TYPE, TASK_TYPE_CONFIG } from '@/constants'
 import { formatDateTime } from '@/utils/date'
 
 const props = defineProps<{
@@ -27,7 +27,6 @@ const props = defineProps<{
   pageSize: number
   executingTaskId?: string | null
   stoppingTaskId?: string | null
-  agentMap: Record<string, Agent>
   selected?: boolean
   hasSelection?: boolean
 }>()
@@ -45,26 +44,7 @@ const emit = defineEmits<{
   'toggleSelect': [id: string]
 }>()
 
-function getExecutorName(task: Task): string {
-  if (!task.agent_id) return '本地'
-  const agent = props.agentMap[task.agent_id]
-  return agent ? agent.name : `Agent #${task.agent_id}`
-}
 
-function getExecutorStatus(task: Task): 'local' | 'online' | 'offline' {
-  if (!task.agent_id) return 'local'
-  const agent = props.agentMap[task.agent_id]
-  return agent?.status === AGENT_STATUS.ONLINE ? 'online' : 'offline'
-}
-
-function getSyncMode(task: Task): string {
-  try {
-    const cfg = JSON.parse(task.unified_config || '{}')
-    return cfg?.agent_sync_script?.sync_mode || 'cron'
-  } catch {
-    return 'cron'
-  }
-}
 
 function getLangBadgeClass(name: string) {
   const n = name.toLowerCase()
@@ -141,10 +121,8 @@ function getShortLangName(name: string): string {
         </template>
       </div>
 
-      <span class="w-8 shrink-0 flex justify-center" :title="task.type === TASK_TYPE.AGENT_SYNC_SCRIPT ? 'Agent 脚本同步' : '普通脚本任务'">
-        <Package v-if="(task.source_id || '').startsWith('app:')" class="h-4 w-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.APP]?.color" />
-        <FolderSync v-else-if="task.type === TASK_TYPE.AGENT_SYNC_SCRIPT" class="h-4 w-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.AGENT_SYNC_SCRIPT]?.color" />
-        <Terminal v-else class="h-4 w-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.NORMAL]?.color" />
+      <span class="w-8 shrink-0 flex justify-center" title="普通脚本任务">
+        <Terminal class="h-4 w-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.NORMAL]?.color" />
       </span>
 
       <div class="w-44 lg:w-56 shrink-0 flex flex-col justify-center gap-0.5 overflow-hidden">
@@ -159,13 +137,6 @@ function getShortLangName(name: string): string {
             <span>置顶</span>
           </span>
 
-          <span v-if="(task.source_id || '').startsWith('app:')" class="shrink-0 inline-flex items-center rounded px-1 py-px text-[9px] font-mono border bg-emerald-500/10 text-emerald-500 border-emerald-500/20 leading-none">
-            应用
-          </span>
-          <span v-else-if="task.type === TASK_TYPE.AGENT_SYNC_SCRIPT" class="shrink-0 inline-flex items-center gap-0.5 rounded px-1 py-px text-[9px] font-mono border bg-amber-500/10 text-amber-500 border-amber-500/20 leading-none">
-            <Zap v-if="getSyncMode(task) === 'realtime' || getSyncMode(task) === 'hybrid'" class="w-2.5 h-2.5 shrink-0" />
-            <span>{{ getSyncMode(task) === 'realtime' ? '实时同步' : (getSyncMode(task) === 'hybrid' ? '混合同步' : '定时同步') }}</span>
-          </span>
           <span
             v-for="lang in task.languages"
             :key="lang.name"
@@ -185,14 +156,6 @@ function getShortLangName(name: string): string {
         </div>
       </div>
 
-      <span class="hidden md:flex w-24 lg:w-32 shrink-0 items-center gap-1 text-xs" :title="getExecutorName(task)">
-        <Monitor v-if="!task.agent_id" class="h-3 w-3 text-muted-foreground" />
-        <template v-else>
-          <Wifi v-if="getExecutorStatus(task) === 'online'" class="h-3 w-3 text-green-500" />
-          <WifiOff v-else class="h-3 w-3 text-muted-foreground" />
-        </template>
-        <span class="truncate">{{ getExecutorName(task) }}</span>
-      </span>
 
       <code class="flex-1 min-w-0 text-muted-foreground truncate text-xs bg-muted/40 px-2 py-1 rounded">
         <TextOverflow :text="task.command" title="执行命令" class="truncate" />
@@ -200,8 +163,9 @@ function getShortLangName(name: string): string {
 
       <div class="hidden lg:flex w-24 lg:w-28 shrink-0 flex-col items-start justify-center gap-1 overflow-hidden">
         <span v-if="task.trigger_type === TRIGGER_TYPE.BAIHU_STARTUP" class="text-[10px] leading-tight bg-blue-500/10 text-blue-500 px-2 py-1 rounded-md">服务启动时</span>
-          <span v-else-if="task.trigger_type === TRIGGER_TYPE.WEBHOOK" class="text-[10px] rounded bg-primary/10 text-primary px-1.5 py-1">Webhook{{ task.webhook_delay ? ' +' + task.webhook_delay + 's' : '' }}</span>
-        <code v-else-if="task.schedule" class="text-muted-foreground text-xs bg-muted/40 px-1.5 py-0.5 rounded truncate font-mono tabular-nums">{{ task.schedule }}</code>
+        <span v-else-if="task.trigger_type === TRIGGER_TYPE.WEBHOOK" class="text-[10px] rounded bg-primary/10 text-primary px-1.5 py-1">Webhook{{ task.webhook_delay ? ' +' + task.webhook_delay + 's' : '' }}</span>
+        <code v-else-if="task.schedule" class="text-muted-foreground text-xs bg-muted/40 px-1.5 py-0.5 rounded truncate font-mono tabular-nums" :title="task.schedule">定时 {{ task.schedule }}</code>
+          <span v-else class="text-xs text-muted-foreground">手动执行</span>
       </div>
 
       <div class="hidden md:flex w-28 lg:w-36 shrink-0 flex-col justify-center gap-0.5 text-[11px] text-muted-foreground tabular-nums">
@@ -308,13 +272,8 @@ function getShortLangName(name: string): string {
               #{{ total - (currentPage - 1) * pageSize - index }}
             </span>
           </div>
-          <FolderSync v-if="task.type === TASK_TYPE.AGENT_SYNC_SCRIPT" class="h-4 w-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.AGENT_SYNC_SCRIPT]?.color" />
-          <Terminal v-else class="h-4 w-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.NORMAL]?.color" />
+          <Terminal class="h-4 w-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.NORMAL]?.color" />
           <span class="font-bold text-sm text-foreground truncate">{{ task.name }}</span>
-          <span v-if="task.type === TASK_TYPE.AGENT_SYNC_SCRIPT" class="shrink-0 inline-flex items-center gap-0.5 rounded px-1 py-px text-[9px] font-mono border bg-amber-500/10 text-amber-500 border-amber-500/20 leading-none">
-            <Zap v-if="getSyncMode(task) === 'realtime' || getSyncMode(task) === 'hybrid'" class="w-2.5 h-2.5 shrink-0" />
-            <span>{{ getSyncMode(task) === 'realtime' ? '实时' : (getSyncMode(task) === 'hybrid' ? '混合' : '定时') }}</span>
-          </span>
           <span
             v-if="task.pin_type === 'top'"
             class="shrink-0 inline-flex items-center gap-0.5 rounded px-1 py-px text-[9px] font-mono border bg-amber-500/10 text-amber-500 border-amber-500/20 leading-none"
@@ -339,7 +298,8 @@ function getShortLangName(name: string): string {
           <span class="w-10 shrink-0 font-medium opacity-70">触发:</span>
           <span v-if="task.trigger_type === TRIGGER_TYPE.BAIHU_STARTUP" class="text-[10px] bg-blue-500/10 text-blue-500 px-1.5 py-0.5 rounded">服务启动时</span>
           <span v-else-if="task.trigger_type === TRIGGER_TYPE.WEBHOOK" class="text-[10px] rounded bg-primary/10 text-primary px-1.5 py-1">Webhook{{ task.webhook_delay ? ' +' + task.webhook_delay + 's' : '' }}</span>
-          <code v-else-if="task.schedule" class="text-xs bg-muted/40 px-1.5 py-0.5 rounded font-mono">{{ task.schedule }}</code>
+          <code v-else-if="task.schedule" class="text-xs bg-muted/40 px-1.5 py-0.5 rounded font-mono" :title="task.schedule">定时 {{ task.schedule }}</code>
+          <span v-else class="text-xs text-muted-foreground">手动执行</span>
         </div>
         <div class="flex items-start gap-2 text-[11px]">
           <span class="w-10 shrink-0 font-medium opacity-70">命令:</span>

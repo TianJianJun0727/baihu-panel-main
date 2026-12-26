@@ -45,10 +45,10 @@ async function checkSecretStatus() {
   try {
     isSecretSet.value = await api.env.secretStatus()
     if (!isSecretSet.value) {
-      toast.warning('未检测到加密机密秘钥，请在启动时配置 BAIHU_SECRET_KEY 环境变量')
+      toast.warning('未配置加密密钥，请在启动时配置 BAIHU_SECRET_KEY 环境变量')
     }
   } catch (error) {
-    console.error('检查秘钥状态失败', error)
+    console.error('检查密钥状态失败', error)
   }
 }
 
@@ -119,7 +119,7 @@ function getDisplayValue(env: EnvVar): string {
 }
 
 function toggleShow(env: EnvVar) {
-  // 若为机密且尚未解密过，点击查看触发二次身份认证
+  // 若为加密变量且尚未解密过，点击查看触发二次身份认证
   if (env.type === ENV_TYPE.SECRET && !showValues.value[env.id] && decryptedSecrets.value[env.id] === undefined) {
     secretAuthDialogRef.value?.open(env)
     return
@@ -186,9 +186,9 @@ onMounted(() => {
   <Tabs v-model="activeTab" class="space-y-6">
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
       <div class="flex flex-col shrink-0">
-        <h2 class="text-xl sm:text-2xl font-bold tracking-tight">{{ activeTab === ENV_TYPE.SECRET ? '机密管理' : '环境变量' }}</h2>
+        <h2 class="text-xl sm:text-2xl font-bold tracking-tight">环境变量</h2>
         <p class="text-muted-foreground text-xs mt-0.5 ml-0.5">
-          {{ activeTab === ENV_TYPE.SECRET ? '管理加密敏感数据' : '管理脚本执行时的环境变量' }}
+          {{ activeTab === ENV_TYPE.SECRET ? '管理密码、令牌等需要加密保存的变量' : '管理脚本执行时的环境变量' }}
         </p>
       </div>
 
@@ -204,18 +204,18 @@ onMounted(() => {
           </div>
           
           <Button variant="outline" class="h-9 px-3 shrink-0 shadow-sm" @click="openCreate" :disabled="activeTab === ENV_TYPE.SECRET && !isSecretSet">
-            <Plus class="h-4 w-4 md:mr-2" /> <span class="hidden md:inline">新建{{ activeTab === ENV_TYPE.SECRET ? '机密' : '变量' }}</span>
+            <Plus class="h-4 w-4 md:mr-2" /> <span class="hidden md:inline">新建{{ activeTab === ENV_TYPE.SECRET ? '加密变量' : '变量' }}</span>
           </Button>
         </div>
 
         <TabsList class="h-9 p-0.5 bg-muted/20 border border-border/40 rounded-lg w-full sm:w-auto">
           <TabsTrigger value="normal" class="px-3 h-8 text-xs gap-1.5 font-medium transition-all flex-1 sm:flex-none">
             <Terminal class="w-3.5 h-3.5 opacity-70" />
-            <span>变量</span>
+            <span>普通变量</span>
           </TabsTrigger>
           <TabsTrigger value="secret" class="px-3 h-8 text-xs gap-1.5 font-medium transition-all flex-1 sm:flex-none">
             <Shield class="w-3.5 h-3.5 opacity-70" />
-            <span>机密</span>
+            <span>加密变量</span>
           </TabsTrigger>
         </TabsList>
       </div>
@@ -224,7 +224,7 @@ onMounted(() => {
     <div v-if="activeTab === ENV_TYPE.SECRET && isSecretSet && showSecretTip" class="bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-xs px-4 py-2.5 rounded-lg flex items-center justify-between gap-2">
       <div class="flex items-center gap-2">
         <AlertTriangle class="h-4 w-4 shrink-0" />
-        <span><strong>使用说明：</strong>机密数据仅在正式任务执行中被解密并注入为环境变量，<strong>测试运行及临时终端无法获取</strong>。</span>
+        <span><strong>使用说明：</strong>加密变量仅在任务执行时解密并注入，<strong>测试运行及临时终端无法获取</strong>。</span>
       </div>
       <Button variant="ghost" size="icon" class="h-5 w-5 rounded-full hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 shrink-0" @click="closeSecretTip">
         <X class="h-3 w-3" />
@@ -235,9 +235,9 @@ onMounted(() => {
       <div class="h-12 w-12 rounded-full bg-destructive/10 flex items-center justify-center mb-4">
         <AlertTriangle class="h-6 w-6 text-destructive" />
       </div>
-      <h3 class="text-lg font-bold mb-2">服务未配置加密秘钥</h3>
+      <h3 class="text-lg font-bold mb-2">服务未配置加密密钥</h3>
       <p class="text-sm text-muted-foreground max-w-md leading-relaxed">
-        必须在程序启动时通过环境变量 <code class="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">BAIHU_SECRET_KEY</code> 配置秘钥，才能启用机密管理功能。秘钥将仅存在于内存中，为您提供强安全的数据落盘加密保护。
+        必须在程序启动时通过环境变量 <code class="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">BAIHU_SECRET_KEY</code> 配置密钥，才能启用加密变量。
       </p>
     </div>
 
@@ -257,7 +257,7 @@ onMounted(() => {
         <!-- 列表 -->
         <div class="divide-y text-sm">
           <div v-if="!envVars || envVars.length === 0" class="text-sm text-muted-foreground text-center py-12">
-            {{ activeTab === ENV_TYPE.SECRET ? '暂无机密' : '暂无环境变量' }}
+            {{ activeTab === ENV_TYPE.SECRET ? '暂无加密变量' : '暂无普通变量' }}
           </div>
           <div v-for="(env, index) in envVars" :key="`large-${env.id}`"
             class="flex items-center gap-4 px-4 py-1.5 hover:bg-muted/30 transition-colors">
@@ -274,7 +274,7 @@ onMounted(() => {
             </div>
 
             <div class="flex-1 min-w-0 text-muted-foreground truncate text-xs px-1">
-              <TextOverflow :text="getDisplayValue(env)" :title="activeTab === ENV_TYPE.SECRET ? '机密内容' : '变量值'" />
+              <TextOverflow :text="getDisplayValue(env)" :title="activeTab === ENV_TYPE.SECRET ? '变量值' : '变量值'" />
             </div>
 
             <div class="w-48 shrink-0 text-muted-foreground truncate text-xs">
@@ -378,7 +378,7 @@ onMounted(() => {
       <!-- ========== 3. 小屏布局 (Small < 640px) ========== -->
       <div class="divide-y sm:hidden">
         <div v-if="!envVars || envVars.length === 0" class="text-sm text-muted-foreground text-center py-12">
-          {{ activeTab === ENV_TYPE.SECRET ? '暂无机密' : '暂无环境变量' }}
+          {{ activeTab === ENV_TYPE.SECRET ? '暂无加密变量' : '暂无普通变量' }}
         </div>
         <div v-for="(env, index) in envVars" :key="`small-${env.id}`" class="p-3 hover:bg-muted/50 transition-colors">
           <div class="flex items-start justify-between mb-3 border-b border-border/40 pb-2">

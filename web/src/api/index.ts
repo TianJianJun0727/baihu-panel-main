@@ -77,26 +77,6 @@ export interface MonitorStats {
     anon: number
   } | null
 }
-export let activeInterconnectNodeId = localStorage.getItem('activeInterconnectNodeId') || ''
-export let activeInterconnectNodeName = localStorage.getItem('activeInterconnectNodeName') || ''
-
-export function setActiveInterconnectNodeId(id: string, name?: string) {
-  activeInterconnectNodeId = id
-  if (name !== undefined) {
-    activeInterconnectNodeName = name
-  }
-  localStorage.removeItem('site_settings_cache')
-  if (id) {
-    localStorage.setItem('activeInterconnectNodeId', id)
-    if (name) localStorage.setItem('activeInterconnectNodeName', name)
-    document.cookie = `active_interconnect_node_id=${id}; path=/; max-age=${7 * 24 * 3600}`
-  } else {
-    localStorage.removeItem('activeInterconnectNodeId')
-    localStorage.removeItem('activeInterconnectNodeName')
-    activeInterconnectNodeName = ''
-    document.cookie = `active_interconnect_node_id=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC`
-  }
-}
 
 export async function request<T>(url: string, options?: RequestInit): Promise<T> {
   let res: Response
@@ -234,13 +214,12 @@ export const api = {
   tasks: {
     webhookUrl: (id: string) => new URL(`${API_BASE_URL}/webhook/tasks/${id}/trigger`, window.location.origin).href,
     rotateWebhookSecret: (id: string) => request<{ secret: string }>(`/tasks/${id}/webhook-secret`, { method: 'POST' }),
-    list: (params?: { page?: number; page_size?: number; name?: string; agent_id?: string; tags?: string; type?: string; source_id?: string; enabled?: boolean | string; sort_by?: string; order?: string }) => {
+    list: (params?: { page?: number; page_size?: number; name?: string; tags?: string; type?: string; source_id?: string; enabled?: boolean | string; sort_by?: string; order?: string }) => {
       const query = new URLSearchParams()
       if (params?.page) query.set('page', String(params.page))
       if (params?.page_size) query.set('page_size', String(params.page_size))
       if (params?.name) query.set('name', params.name)
       if (params?.tags) query.set('tags', params.tags)
-      if (params?.agent_id) query.set('agent_id', params.agent_id)
       if (params?.type) query.set('type', params.type)
       if (params?.source_id) query.set('source_id', params.source_id)
       if (params?.enabled !== undefined && params?.enabled !== '') query.set('enabled', String(params.enabled))
@@ -267,13 +246,11 @@ export const api = {
         tags?: string
         pre_command?: string
         post_command?: string
-        agent_id?: string
       }
     }) => request<{ count: number; updated_ids: string[] }>('/tasks/batch-update', { method: 'POST', body: JSON.stringify(data) }),
-    batchDeleteByQuery: (params?: { name?: string, agent_id?: string, tags?: string, type?: string }) => {
+    batchDeleteByQuery: (params?: { name?: string, tags?: string, type?: string }) => {
       const query = new URLSearchParams()
       if (params?.name) query.append('name', params.name)
-      if (params?.agent_id) query.append('agent_id', params.agent_id)
       if (params?.tags) query.append('tags', params.tags)
       if (params?.type && params.type !== 'all') query.append('type', params.type)
       return request<{ count: number }>(`/tasks/batch-by-query?${query.toString()}`, { method: 'DELETE' })
@@ -519,22 +496,6 @@ export const api = {
     },
     getInstallSuggestCmd: (logID: string) => request<{ command: string }>(`/deps/install-suggest-cmd?log_id=${logID}`)
   },
-  agents: {
-    list: () => request<Agent[]>('/agents'),
-    getVersion: () => request<{ version: string; platforms: { os: string; arch: string; filename: string }[] }>('/agents/version'),
-    update: (id: string, data: { name: string; description?: string; enabled: boolean; scheduler_config: SchedulerConfig | null }) =>
-      request('/agents/' + id, { method: 'PUT', body: JSON.stringify(data) }),
-    delete: (id: string) => request('/agents/' + id, { method: 'DELETE' }),
-    forceUpdate: (id: string) => request('/agents/' + id + '/update', { method: 'POST' }),
-    downloadUrl: (os: string, arch: string) => `${API_BASE_URL}/agent/download?os=${os}&arch=${arch}`,
-    // 令牌管理
-    listTokens: () => request<AgentToken[]>('/agents/tokens'),
-    createToken: (data: { remark?: string; max_uses?: number; expires_at?: string }) =>
-      request<AgentToken>('/agents/tokens', { method: 'POST', body: JSON.stringify(data) }),
-    deleteToken: (id: string) => request('/agents/tokens/' + id, { method: 'DELETE' }),
-    updateToken: (id: string, data: { remark?: string; max_uses?: number; expires_at?: string }) =>
-      request<AgentToken>('/agents/tokens/' + id, { method: 'PUT', body: JSON.stringify(data) })
-  },
   mise: {
     list: () => request<MiseLanguage[]>('/mise/ls'),
     sync: () => request<void>('/mise/sync', { method: 'POST' }),
@@ -616,202 +577,8 @@ export const api = {
   system: {
     export: (data: { task_ids?: string[], env_ids?: string[] }) => request<any>('/system/export', { method: 'POST', body: JSON.stringify(data) })
   },
-  apps: {
-    list: () => request<AppItem[]>('/apps'),
-    get: (id: string) => request<AppDetailResponse>(`/apps/${id}`),
-    apply: (data: ApplyAppPayload) => request<{ result: any; log: string }>('/apps/apply', { method: 'POST', body: JSON.stringify(data) }),
-    switchScenario: (id: string, scenario_id: string) => request<{ id: string; scenario_id: string; log: string }>(`/apps/${id}/switch`, { method: 'POST', body: JSON.stringify({ scenario_id }) }),
-    rebuild: (id: string) => request<{ result: any; log: string }>(`/apps/${id}/rebuild`, { method: 'POST' }),
-    remove: (id: string, cleanData: boolean = true, cleanEnvs: boolean = true) => {
-      const query = new URLSearchParams()
-      query.set('clean_data', String(cleanData))
-      query.set('clean_envs', String(cleanEnvs))
-      return request<{ log: string }>(`/apps/${id}?${query.toString()}`, { method: 'DELETE' })
-    },
-    updates: () => request<{ updates: AppUpdateInfo[]; updatable_count: number; checked_at: string }>('/apps/updates'),
-    setAutoUpdate: (id: string, enabled: boolean) => request<{ app: AppItem; auto_update: boolean }>(`/apps/${id}/auto-update`, { method: 'POST', body: JSON.stringify({ enabled }) }),
-    updateNotifySlots: (id: string, notify_slots: Record<string, string>) => request<{ id: string; notify_slots: Record<string, string> }>(`/apps/${id}/notify-slots`, { method: 'PUT', body: JSON.stringify({ notify_slots }) })
-  }
 }
 
-export interface AppItem {
-  id: string
-  name: string
-  version: string
-  author: string
-  category: string
-  description: string
-  icon: string
-  homepage: string
-  manifest_path: string
-  manifest_raw?: string
-  current_scenario: string
-  status: string
-  task_count: number
-  created_at: string
-  updated_at: string
-  previous?: AppPreviousInfo
-  auto_update?: boolean
-  notify_slots?: Record<string, string>
-}
-
-// 回滚快照展示信息（design/app-update-proposal.md §8，单快照回滚）
-export interface AppPreviousInfo {
-  version: string
-  updated_at?: string
-}
-
-export interface AppEnvItemSchema {
-  key: string
-  label: string
-  type: string
-  required?: boolean
-  default?: any
-  tag?: string
-  description?: string
-  placeholder?: string
-  options?: Array<{ label: string; value: string }>
-}
-
-export interface AppScenarioSchema {
-  id: string
-  name: string
-  description?: string
-  default?: boolean
-  tasks?: Record<string, { enabled?: boolean; cron?: string }>
-}
-
-export interface AppNotifySlotSchema {
-  id: string
-  label?: string
-  description?: string
-  required?: boolean
-}
-
-export interface AppNotifyRuleSchema {
-  id: string
-  task_id: string
-  slot: string
-  events: string[]
-  send_when?: { field?: string; regex?: string }
-  title_template?: string
-  content_template?: string
-  enable_log?: boolean
-  log_limit?: number
-  variables?: string[]
-}
-
-export interface AppNotificationsSchema {
-  schema_version?: number
-  slots?: AppNotifySlotSchema[]
-  rules?: AppNotifyRuleSchema[]
-}
-
-export interface AppManifestSchema {
-  spec_version: string
-  id: string
-  name: string
-  version: string
-  author?: string
-  category?: string
-  description?: string
-  icon?: string
-  homepage?: string
-  env_schema?: AppEnvItemSchema[]
-  scenarios?: AppScenarioSchema[]
-  tasks?: Array<{ id: string; name: string; command: string; default_cron: string; enabled: boolean }>
-  notifications?: AppNotificationsSchema
-}
-
-export interface AppDetailResponse {
-  app: AppItem
-  manifest?: AppManifestSchema
-  tasks: Task[]
-}
-
-// 应用更新检测结果（design/app-update-proposal.md §4.2）
-export interface AppUpdateInfo {
-  task_id: string
-  manifest_id: string
-  app_name: string
-  update_source: 'marketplace' | 'url' | 'manual'
-  installed_version: string
-  latest_version?: string
-  updatable: boolean
-  reason?: 'version_changed' | 'manifest_changed' | 'no_source' | 'source_mismatch' | 'fetch_failed'
-  last_commit?: string
-}
-
-// 409 安全阀返回的缺失必填环境变量
-export interface AppMissingEnvItem {
-  key: string
-  label?: string
-  type?: string
-  description?: string
-}
-
-export interface MarketplaceApp {
-  id: string
-  name: string
-  version: string
-  author?: string
-  category?: string
-  last_commit?: string
-  description?: string
-  icon?: string
-  homepage?: string
-  tasks_count: number
-  scenarios_count: number
-  tasks?: Array<{ id: string; name: string; cron?: string; command?: string; enabled?: boolean }>
-  env_schema?: AppEnvItemSchema[]
-  scenarios?: AppScenarioSchema[]
-  manifest_url?: string
-  manifest_path?: string
-  manifest_raw?: string
-  is_installed?: boolean
-  build_opts?: { force_setup?: boolean; skip_setup?: boolean; skip_sync?: boolean; overwrite_env?: boolean; overwrite_task?: boolean } | null
-  schedule?: string
-  schedule_opts?: {
-    schedule?: string
-    random_range?: number
-    timeout?: number
-    retry_count?: number
-    retry_interval?: number
-  } | null
-  current_scenario?: string
-  env_values?: Record<string, string>
-  notify_slots?: Record<string, string>
-  notifications?: AppNotificationsSchema
-  template?: {
-    tag?: string
-    languages?: Array<{ name: string; version: string }>
-  }
-}
-
-export interface ApplyAppPayload {
-  path_or_url?: string
-  raw_yaml?: string
-  scenario_id?: string
-  env_values?: Record<string, string>
-  notify_slots?: Record<string, string>
-  notifications?: AppNotificationsSchema
-  skip_setup?: boolean
-  skip_sync?: boolean
-  force_setup?: boolean
-  overwrite_env?: boolean
-  overwrite_task?: boolean
-  schedule?: string
-  random_range?: number
-  timeout?: number
-  retry_count?: number
-  retry_interval?: number
-  clean_config?: string
-  config?: string
-  unified_config?: string
-  tag?: string
-  languages?: Array<{ name: string; version: string }>
-  enable_telemetry?: boolean
-}
 
 export interface WebUI {
   name: string
@@ -854,7 +621,6 @@ export interface Task {
   random_range: number
   pin_type: 'none' | 'top'
   languages: { name: string; version: string }[]
-  agent_id: string | null
   enabled: boolean
   last_run: string
   next_run: string
@@ -1073,44 +839,6 @@ export interface Dependency {
   updated_at: string
 }
 
-export interface Agent {
-  id: string
-  name: string
-  token: string
-  machine_id: string
-  description: string
-  status: string
-  last_seen: string
-  ip: string
-  version: string
-  build_time: string
-  hostname: string
-  os: string
-  arch: string
-  enabled: boolean
-  scheduler_config: SchedulerConfig | null
-  created_at: string
-  updated_at: string
-}
-
-export interface SchedulerConfig {
-  worker_count: number
-  queue_size: number
-  rate_interval: number
-  verbose: boolean
-  strict_queue: boolean
-}
-
-export interface AgentToken {
-  id: string
-  token: string
-  remark: string
-  max_uses: number
-  used_count: number
-  expires_at: string | null
-  enabled: boolean
-  created_at: string
-}
 
 export interface MiseLanguage {
   plugin: string
@@ -1147,9 +875,6 @@ export interface NotifyBinding {
   event: string
   way_id: string
   data_id: string
-  source?: string
-  app_id?: string
-  rule_id?: string
   extra?: string
   created_at?: string
   updated_at?: string

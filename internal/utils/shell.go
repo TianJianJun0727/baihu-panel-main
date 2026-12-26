@@ -11,16 +11,10 @@ import (
 )
 
 var (
-	defaultShell            string
-	defaultArgs             []string
-	shellOnce               sync.Once
-	allowPowerShellFallback bool
+	defaultShell string
+	defaultArgs  []string
+	shellOnce    sync.Once
 )
-
-// SetAllowPowerShellFallback 设置在 Windows 下找不到 pwsh 时是否允许降级回退至系统自带的 powershell.exe（仅限 Agent 模式开启）
-func SetAllowPowerShellFallback(allow bool) {
-	allowPowerShellFallback = allow
-}
 
 // GetShell 返回当前操作系统的 shell 和参数
 func GetShell() (shell string, args []string) {
@@ -29,17 +23,6 @@ func GetShell() (shell string, args []string) {
 			// 1. 优先使用 PowerShell 7+ (pwsh.exe)
 			if path, ok := windows.FindPwsh(); ok {
 				defaultShell = path
-				defaultArgs = []string{}
-				return
-			}
-			// 2. 仅当显式允许降级时（Agent 模式），回退使用系统自带的 Windows PowerShell (powershell.exe)
-			if allowPowerShellFallback {
-				if path, ok := windows.FindPowerShell(); ok {
-					defaultShell = path
-					defaultArgs = []string{}
-					return
-				}
-				defaultShell = "powershell.exe"
 				defaultArgs = []string{}
 				return
 			}
@@ -113,9 +96,9 @@ func NewShellCommandCmd(command string) *exec.Cmd {
 }
 
 // WrapFailFastScript 为脚本注入严格的过程错误即刻终止（Fail-Fast）逻辑：
-// - Windows (PowerShell 7+ / pwsh): 设置 $ErrorActionPreference = 'Stop' 和 $PSNativeCommandUseErrorActionPreference = $true
-//   使得任何命令（包括外部原生 exe 如 dotnet/git/mise）退出码非 0 时立即中止后续执行并退出非 0 状态码。
-// - Unix (bash/sh): 设置 set -eo pipefail，任何中间命令或管道失败立即中止。
+//   - Windows (PowerShell 7+ / pwsh): 设置 $ErrorActionPreference = 'Stop' 和 $PSNativeCommandUseErrorActionPreference = $true
+//     使得任何命令（包括外部原生 exe 如 dotnet/git/mise）退出码非 0 时立即中止后续执行并退出非 0 状态码。
+//   - Unix (bash/sh): 设置 set -eo pipefail，任何中间命令或管道失败立即中止。
 func WrapFailFastScript(script string) string {
 	script = strings.TrimSpace(script)
 	if script == "" {
@@ -131,7 +114,6 @@ func WrapFailFastScript(script string) string {
 func NewFailFastShellCommandCmd(command string) *exec.Cmd {
 	return NewShellCommandCmd(WrapFailFastScript(command))
 }
-
 
 // QuotePath 转义并包裹路径，防止 Shell 注入
 func QuotePath(path string) string {

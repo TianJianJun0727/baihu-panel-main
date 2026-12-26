@@ -34,28 +34,4 @@ func TestMirrorsConfig(t *testing.T) {
 		t.Fatalf("防重注入失败，期望: %s，实际: %s", expected, reProxied)
 	}
 
-	// 4. 验证白虎应用市场候选源生成
-	yamlCandidates := GetAppStoreAppYAMLCandidates("bilibili-tool-pro")
-	if len(yamlCandidates) == 0 {
-		t.Fatalf("GetAppStoreAppYAMLCandidates 结果不能为空")
-	}
-
-	// 验证包含首选 ghproxy 以及 jsDelivr
-	hasGhProxy := false
-	hasJsDelivr := false
-	for _, c := range yamlCandidates {
-		if strings.Contains(c, "https://gh-proxy.com/") {
-			hasGhProxy = true
-		}
-		if strings.Contains(c, "fastly.jsdelivr.net") || strings.Contains(c, "cdn.jsdelivr.net") {
-			hasJsDelivr = true
-		}
-	}
-
-	if !hasGhProxy {
-		t.Errorf("yamlCandidates 缺少首选 gh-proxy.com 源")
-	}
-	if !hasJsDelivr {
-		t.Errorf("yamlCandidates 缺少 jsDelivr 源")
-	}
 }

@@ -9,10 +9,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import DirTreeSelect from '@/components/DirTreeSelect.vue'
-import { Webhook, Plus, X, ChevronDown, Search, AlertCircle, Terminal, Zap, Lock, Variable, Wrench, Clock, Rocket, Laptop, Server } from 'lucide-vue-next'
+import { Webhook, Plus, X, ChevronDown, Search, AlertCircle, Terminal, Zap, Lock, Variable, Wrench, Clock, Rocket } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
-import { api, type Task, type EnvVar, type Agent } from '@/api'
+import { api, type Task, type EnvVar } from '@/api'
 import { PATHS, TRIGGER_TYPE, TASK_TYPE, normalizeScriptPath, resolveScriptPath } from '@/constants'
 import { toast } from 'vue-sonner'
 import { formatDateTime } from '@/utils/date'
@@ -39,14 +39,10 @@ const emit = defineEmits<{
 
 const form = ref<Partial<Task>>({})
 const allEnvVars = ref<EnvVar[]>([])
-const allAgents = ref<Agent[]>([])
 const selectedEnvIds = ref<string[]>([])
-const selectedAgentId = ref<string>('local')
 const selectedTriggerType = ref<string>('cron')
 const isWebhook = computed(() => selectedTriggerType.value === TRIGGER_TYPE.WEBHOOK)
 const envSearchQuery = ref('')
-// 为每个执行位置保存独立的工作目录配置
-const workDirCache = ref<Record<string, string>>({})
 const commentToTaskEnabled = ref(false)
 const allTasks = ref<Task[]>([])
 const selectedBatchTaskIds = ref<string[]>([])
@@ -60,13 +56,7 @@ function onAllEnvsChange(val: boolean) {
 
 
 
-// 当前显示的工作目录（根据选择的执行位置）
-const currentWorkDir = computed({
-  get: () => workDirCache.value[selectedAgentId.value] || '',
-  set: (val: string) => {
-    workDirCache.value[selectedAgentId.value] = val
-  }
-})
+const currentWorkDir = ref('')
 
 
 const filteredEnvVars = computed(() => {
@@ -87,9 +77,6 @@ const selectedEnvs = computed(() => {
     .filter((e): e is EnvVar => e !== undefined)
 })
 
-const onlineAgents = computed(() => {
-  return allAgents.value.filter((a: Agent) => a.enabled)
-})
 
 
 
@@ -149,23 +136,13 @@ watch(() => props.open, async (val: boolean) => {
       }))
     }
 
-    // 解析 Agent 和工作目录
-    const agentId = props.task?.agent_id ? String(props.task.agent_id) : 'local'
-    selectedAgentId.value = agentId
     // 解析触发类型
     selectedTriggerType.value = props.task?.trigger_type || TRIGGER_TYPE.CRON
-    // 初始化工作目录缓存，将当前任务的工作目录保存到对应的执行位置
-    workDirCache.value = {
-      [agentId]: agentId === 'local' ? (props.task?.work_dir || '') : cleanAgentWorkDir(props.task?.work_dir)
-    }
+    currentWorkDir.value = props.task?.work_dir || ''
     envSearchQuery.value = ''
     // 加载数据
     await loadData()
-    workDirCache.value = {
-      [agentId]: agentId === 'local'
-        ? normalizeLocalWorkDirForDisplay(props.task?.work_dir)
-        : cleanAgentWorkDir(props.task?.work_dir)
-    }
+    currentWorkDir.value = normalizeLocalWorkDirForDisplay(props.task?.work_dir)
 
     // 加载通知配置
     await notificationConfigRef.value?.loadConfig(props.isEdit ? props.task?.id : undefined)
@@ -174,14 +151,12 @@ watch(() => props.open, async (val: boolean) => {
 
 async function loadData() {
   try {
-    const [envs, agents, paths, taskListRes] = await Promise.all([
+    const [envs, paths, taskListRes] = await Promise.all([
       api.env.all(),
-      api.agents.list(),
       api.settings.getPaths().catch(() => ({ scripts_dir: PATHS.SCRIPTS_DIR })),
       props.isBatch ? api.tasks.list({ page: 1, page_size: 9999 }) : Promise.resolve({ data: [] })
     ])
     allEnvVars.value = envs
-    allAgents.value = agents
     scriptsDir.value = paths?.scripts_dir || PATHS.SCRIPTS_DIR
     if (taskListRes && taskListRes.data) {
       // 过滤排除仓库同步任务，仅保留普通定时任务
@@ -237,15 +212,6 @@ function normalizeLocalWorkDirForDisplay(workDir?: string | null): string {
   return workDir
 }
 
-function cleanAgentWorkDir(workDir?: string | null): string {
-  if (!workDir) return ''
-  const trimmed = workDir.trim()
-  if (!trimmed || trimmed === PATHS.SCRIPTS_DIR_PLACEHOLDER) return ''
-  if (trimmed.startsWith(PATHS.SCRIPTS_DIR_PLACEHOLDER)) {
-    return trimmed.slice(PATHS.SCRIPTS_DIR_PLACEHOLDER.length).replace(/^[/\\]+/, '')
-  }
-  return trimmed
-}
 
 function encodeLocalWorkDir(workDir?: string | null): string {
   if (!workDir || !workDir.trim()) return PATHS.SCRIPTS_DIR_PLACEHOLDER
@@ -255,7 +221,6 @@ function encodeLocalWorkDir(workDir?: string | null): string {
 async function save() {
   try {
     if (!props.isBatch && isWebhook.value) {
-      if (selectedAgentId.value !== 'local') return toast.error('Webhook 仅支持本机执行')
       const delay = form.value.webhook_delay ?? 0
       if (!Number.isInteger(delay) || delay < 0 || delay > 86400) return toast.error('延迟必须是 0 到 86400 之间的整数秒')
       form.value.schedule = ''
@@ -263,7 +228,6 @@ async function save() {
     form.value.envs = selectedEnvIds.value.join(',')
     form.value.type = 'task'
     form.value.trigger_type = selectedTriggerType.value
-    form.value.agent_id = selectedAgentId.value === 'local' ? null : selectedAgentId.value
 
     // 保存语言环境配置
     form.value.languages = selectedLangs.value.map((l: { name: string; version: string }) => ({
@@ -289,10 +253,7 @@ async function save() {
 
     form.value.unified_config = JSON.stringify(config)
 
-    // 保存当前选择的执行位置对应的工作目录
-    form.value.work_dir = selectedAgentId.value === 'local'
-      ? encodeLocalWorkDir(currentWorkDir.value)
-      : cleanAgentWorkDir(currentWorkDir.value)
+    form.value.work_dir = encodeLocalWorkDir(currentWorkDir.value)
 
     if (props.isBatch) {
       const update_fields: any = {}
@@ -307,7 +268,6 @@ async function save() {
       if (form.value.tags !== undefined) update_fields.tags = form.value.tags
       if (form.value.pre_command !== undefined) update_fields.pre_command = form.value.pre_command
       if (form.value.post_command !== undefined) update_fields.post_command = form.value.post_command
-      if (selectedAgentId.value) update_fields.agent_id = selectedAgentId.value === 'local' ? '' : selectedAgentId.value
       if (form.value.retry_count !== undefined) update_fields.retry_count = Number(form.value.retry_count)
       if (form.value.retry_interval !== undefined) update_fields.retry_interval = Number(form.value.retry_interval)
       if (form.value.random_range !== undefined) update_fields.random_range = Number(form.value.random_range)
@@ -442,50 +402,6 @@ async function save() {
                   </div>
                 </template>
                 <TaskTagsConfig v-model="form.tags" />
-                <!-- 执行位置 -->
-                <div class="grid grid-cols-1 sm:grid-cols-4 items-start gap-3">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-bold pt-2.5">执行位置</Label>
-                  <div class="sm:col-span-3">
-                    <div class="p-3 rounded-xl bg-muted/15 border border-muted-foreground/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div class="space-y-0.5">
-                        <div class="flex items-center gap-2">
-                          <Laptop v-if="selectedAgentId === 'local'" class="h-4 w-4 text-blue-500 shrink-0" />
-                          <Server v-else class="h-4 w-4 text-emerald-500 shrink-0" />
-                          <span class="text-xs font-bold text-foreground">
-                            {{ selectedAgentId === 'local' ? '本地面板服务' : '远程 Agent 节点' }}
-                          </span>
-                          <span class="text-[10px] px-1.5 py-0.5 rounded font-medium" :class="selectedAgentId === 'local' ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'">
-                            {{ selectedAgentId === 'local' ? '本地' : '远程' }}
-                          </span>
-                        </div>
-                        <p class="text-[11px] text-muted-foreground">
-                          指定任务在白虎面板本地环境运行，或下发至远程 Agent 节点执行
-                        </p>
-                      </div>
-                      <div class="self-start sm:self-auto shrink-0">
-                        <Select v-model="selectedAgentId">
-                          <SelectTrigger class="w-44 h-8 bg-background border-muted-foreground/15 px-2.5 text-xs">
-                            <SelectValue placeholder="选择执行节点..." class="truncate" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="local" class="text-xs">
-                              <div class="flex items-center gap-2">
-                                <div class="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                                <span class="font-medium">本地执行</span>
-                              </div>
-                            </SelectItem>
-                            <SelectItem v-for="agent in onlineAgents" :key="agent.id" :value="String(agent.id)" class="text-xs">
-                              <div class="flex items-center gap-2">
-                                <div class="w-1.5 h-1.5 rounded-full" :class="agent.status === 'online' ? 'bg-green-500' : 'bg-muted-foreground'" />
-                                <span class="font-medium">{{ agent.name }}</span>
-                              </div>
-                            </SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-                  </div>
-                </div>
 
                 <!-- 触发方式 -->
                 <div class="grid grid-cols-1 sm:grid-cols-4 items-start gap-3">
@@ -498,14 +414,14 @@ async function save() {
                           <Webhook v-else-if="isWebhook" class="h-4 w-4 text-primary" />
                           <Rocket v-else class="h-4 w-4 text-amber-500 shrink-0" />
                           <span class="text-xs font-bold text-foreground">
-                            {{ isWebhook ? 'Webhook' : selectedTriggerType === TRIGGER_TYPE.CRON ? '周期调度' : '随服务自启' }}
+                            {{ isWebhook ? 'Webhook' : selectedTriggerType === TRIGGER_TYPE.CRON ? '定时触发' : '服务启动' }}
                           </span>
                           <span class="text-[10px] px-1.5 py-0.5 rounded font-medium" :class="selectedTriggerType === TRIGGER_TYPE.CRON ? 'bg-primary/10 text-primary' : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'">
-                            {{ isWebhook ? 'HTTP POST' : selectedTriggerType === TRIGGER_TYPE.CRON ? 'Cron 计划' : '启动自启' }}
+                            {{ isWebhook ? 'HTTP POST' : selectedTriggerType === TRIGGER_TYPE.CRON ? 'Cron 计划' : '启动时执行' }}
                           </span>
                         </div>
                         <p class="text-[11px] text-muted-foreground">
-                          {{ isWebhook ? '收到通过密钥验证的请求后，在本机执行任务' : selectedTriggerType === TRIGGER_TYPE.CRON ? '遵循标准 Cron 表达式进行周期性自动化计划触发' : '在白虎面板系统服务启动时自动触发执行一次' }}
+                          {{ isWebhook ? '收到通过密钥验证的请求后，在本机执行任务' : selectedTriggerType === TRIGGER_TYPE.CRON ? '按 Cron 表达式定时执行' : '面板启动时执行一次' }}
                         </p>
                       </div>
                       <div class="self-start sm:self-auto shrink-0">
@@ -516,7 +432,7 @@ async function save() {
                                 <Clock v-if="selectedTriggerType === TRIGGER_TYPE.CRON" class="h-3.5 w-3.5 text-primary shrink-0" />
                                 <Rocket v-else-if="selectedTriggerType === TRIGGER_TYPE.BAIHU_STARTUP" class="h-3.5 w-3.5 text-amber-500 shrink-0" />
                                 <Webhook v-else-if="isWebhook" class="h-3.5 w-3.5 text-primary" />
-                                <span>{{ isWebhook ? 'Webhook' : selectedTriggerType === TRIGGER_TYPE.BAIHU_STARTUP ? '系统启动' : '定时周期' }}</span>
+                                <span>{{ isWebhook ? 'Webhook' : selectedTriggerType === TRIGGER_TYPE.BAIHU_STARTUP ? '服务启动' : '定时触发' }}</span>
                               </div>
                             </SelectValue>
                           </SelectTrigger>
@@ -524,7 +440,7 @@ async function save() {
                             <SelectItem :value="TRIGGER_TYPE.CRON" class="text-xs">
                               <div class="flex items-center gap-2">
                                 <Clock class="h-3.5 w-3.5 text-primary shrink-0" />
-                                <span>定时周期</span>
+                                <span>定时触发</span>
                               </div>
                             </SelectItem>
                             <SelectItem :value="TRIGGER_TYPE.WEBHOOK" class="text-xs">
@@ -533,7 +449,7 @@ async function save() {
                             <SelectItem :value="TRIGGER_TYPE.BAIHU_STARTUP" class="text-xs">
                               <div class="flex items-center gap-2">
                                 <Rocket class="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                                <span>系统启动</span>
+                                <span>服务启动</span>
                               </div>
                             </SelectItem>
                           </SelectContent>
@@ -552,14 +468,13 @@ async function save() {
                 <h3 class="text-sm font-bold text-foreground/90">执行配置</h3>
               </div>
               <div class="grid gap-5 pl-3 border-l border-muted">
-                <template v-if="selectedAgentId === 'local'">
                   <div class="grid grid-cols-1 sm:grid-cols-4 items-start gap-3">
                     <div class="sm:col-span-1" />
                     <div class="sm:col-span-3">
                       <div class="flex flex-col gap-2 p-3 rounded-xl bg-amber-500/5 border border-amber-500/10 text-amber-600 dark:text-amber-400 text-[11px] leading-relaxed font-medium">
                         <div class="flex items-center gap-2.5">
                           <AlertCircle class="h-4 w-4 shrink-0 text-amber-500" />
-                          <p>请先在<b>「语言依赖」</b>中安装所需的运行时。执行脚本时将自动注入该环境。</p>
+                          <p>请先在<b>「依赖管理」</b>中安装所需的运行时。执行脚本时将自动注入该环境。</p>
                         </div>
                         <div class="flex items-center gap-2.5 mt-1 border-t border-amber-500/10 pt-1.5">
                           <Wrench class="h-4 w-4 shrink-0 text-amber-500" />
@@ -574,7 +489,6 @@ async function save() {
                       <TaskLangConfig v-model="selectedLangs" />
                     </div>
                   </div>
-                </template>
                 <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
                   <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-bold">前置指令</Label>
                   <div class="sm:col-span-3 relative"><Input v-model="form.pre_command" placeholder="执行主命令前运行的指令 (可选)" :class="cn('h-9 bg-muted/20 border-muted-foreground/15 transition-all focus:bg-background/50 pr-10', form.pre_command ? 'font-mono text-sm tracking-tight font-medium' : 'text-[11px] font-normal')" /><Zap class="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground opacity-40 pointer-events-none" /></div>
@@ -589,7 +503,7 @@ async function save() {
                 </div>
                 <div v-if="!isBatch" class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
                   <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-bold">工作目录</Label>
-                  <div class="sm:col-span-3"><DirTreeSelect v-if="selectedAgentId === 'local'" v-model="currentWorkDir" class="h-9" /><Input v-else v-model="currentWorkDir" placeholder="任务运行路径（留空取 Agent 默认值）" :class="cn('h-9 bg-muted/20 border-muted-foreground/15 transition-all focus:bg-background/50', currentWorkDir ? 'font-mono text-sm tracking-tight font-medium' : 'text-[11px] font-normal')" /></div>
+                  <div class="sm:col-span-3"><DirTreeSelect v-model="currentWorkDir" class="h-9" /></div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3 pb-1">
                   <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-bold">变量注入</Label>
@@ -631,7 +545,7 @@ async function save() {
                                   {{ env.name }}
                                 </code>
                                 <Badge v-if="env.type === 'secret'" variant="outline" class="h-4 px-1.5 text-[9px] border-amber-500/20 bg-amber-500/5 text-amber-600 font-bold uppercase tracking-tight scale-90">
-                                  机密
+                                  加密变量
                                 </Badge>
                                 <div v-if="env.tags" class="flex items-center gap-1 overflow-hidden ml-1">
                                   <span v-for="tag in env.tags.split(',').filter(Boolean).slice(0, 3)" :key="tag" class="truncate text-[9px] leading-none px-1 py-0.5 bg-secondary text-secondary-foreground rounded border">{{ tag }}</span>

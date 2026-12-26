@@ -211,7 +211,7 @@ onMounted(() => {
         <!-- 顶栏：标题与操作 -->
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 shrink-0">
             <div>
-                <h2 class="text-xl sm:text-2xl font-bold tracking-tight">语言依赖</h2>
+                <h2 class="text-xl sm:text-2xl font-bold tracking-tight">依赖管理</h2>
                 <p class="text-muted-foreground text-sm mt-0.5">管理编程语言及相关包依赖(Mise)</p>
             </div>
 

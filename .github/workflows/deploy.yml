@@ -41,7 +41,7 @@ jobs:
           npm run build
           cd ..
 
-      - name: Build Binaries and Agents
+      - name: Build Binaries
         env:
           VERSION: ${{ github.ref_name }}
         run: |
@@ -87,8 +87,6 @@ jobs:
         run: |
           cp dist-assets/bin/linux-${{ matrix.arch }}/baihu ./baihu
           chmod +x ./baihu
-          mkdir -p data/agent
-          cp -r dist-assets/agent/* data/agent/
           rm -rf dist-assets
 
       - name: Set up Docker Buildx

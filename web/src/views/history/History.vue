@@ -8,7 +8,7 @@ import Pagination from '@/components/Pagination.vue'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import LogViewer from './LogViewer.vue'
 import {
-  RefreshCw, Search, GitBranch, Terminal, Trash2, Package
+  RefreshCw, Search, GitBranch, Terminal, Trash2
 } from 'lucide-vue-next'
 import { api, type TaskLog } from '@/api'
 import LogDetailCard from '@/components/LogDetailCard.vue'
@@ -393,7 +393,6 @@ async function handleDeleteLog() {
 }
 
 function getTaskTypeTitle(type: string) {
-  if (type === TASK_TYPE.APP || type?.startsWith('app:')) return '已装应用'
   if (type === TASK_TYPE.REPO) return '仓库同步'
   return '脚本任务'
 }
@@ -429,7 +428,7 @@ watch(() => route.query, (newQuery) => {
   <div class="space-y-6 w-full">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h2 class="text-xl sm:text-2xl font-bold tracking-tight">执行历史</h2>
+        <h2 class="text-xl sm:text-2xl font-bold tracking-tight">执行日志</h2>
         <p class="text-muted-foreground text-sm">查看任务执行记录和日志</p>
       </div>
       <div class="flex items-center gap-2 w-full sm:w-auto">
@@ -515,8 +514,7 @@ watch(() => route.query, (newQuery) => {
               <StatusDot :state="log.status" />
               <span class="w-10 shrink-0 text-muted-foreground text-[10px] tabular-nums truncate">#{{ total - (currentPage - 1) * pageSize - index }}</span>
               <span class="w-8 shrink-0 flex justify-center" :title="getTaskTypeTitle(log.task_type || 'task')">
-                <Package v-if="log.task_type === TASK_TYPE.APP || log.task_type?.startsWith('app:')" class="h-3.5 w-3.5 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.APP]?.color" />
-                <GitBranch v-else-if="log.task_type === TASK_TYPE.REPO" class="h-3.5 w-3.5 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.REPO]?.color" />
+                <GitBranch v-if="log.task_type === TASK_TYPE.REPO" class="h-3.5 w-3.5 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.REPO]?.color" />
                 <Terminal v-else class="h-3.5 w-3.5 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.NORMAL]?.color" />
               </span>
               <span class="flex-1 min-w-0 font-medium truncate text-xs" :class="{ 'text-muted-foreground': log.task_deleted }">{{ log.task_name }}</span>
@@ -535,8 +533,7 @@ watch(() => route.query, (newQuery) => {
               <StatusDot :state="log.status" />
               <span class="w-16 shrink-0 text-muted-foreground text-[11px] tabular-nums">#{{ total - (currentPage - 1) * pageSize - index }}</span>
               <span class="w-10 shrink-0 flex justify-center" :title="getTaskTypeTitle(log.task_type || 'task')">
-                <Package v-if="log.task_type === TASK_TYPE.APP || log.task_type?.startsWith('app:')" class="h-4 w-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.APP]?.color" />
-                <GitBranch v-else-if="log.task_type === TASK_TYPE.REPO" class="h-4 w-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.REPO]?.color" />
+                <GitBranch v-if="log.task_type === TASK_TYPE.REPO" class="h-4 w-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.REPO]?.color" />
                 <Terminal v-else class="h-4 w-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.NORMAL]?.color" />
               </span>
               <span class="w-36 shrink-0 font-medium truncate text-sm" :class="{ 'text-muted-foreground': log.task_deleted }">{{ log.task_name }}</span>

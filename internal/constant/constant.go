@@ -14,20 +14,20 @@ const (
 	DefaultTaskTimeout = 30
 
 	// Settings Section 常量
-	SectionSite         = "site"
-	SectionSystem       = "system"
-	SectionScheduler    = "scheduler"
-	SectionSecurity     = "security"
-	SectionNotify       = "notify"
+	SectionSite      = "site"
+	SectionSystem    = "system"
+	SectionScheduler = "scheduler"
+	SectionSecurity  = "security"
+	SectionNotify    = "notify"
 
 	// Site Settings Key 常量
 	KeyTitle        = "title"
 	KeySubtitle     = "subtitle"
 	KeyIcon         = "icon"
-	KeyPageSize          = "page_size"
-	KeyCookieDays        = "cookie_days"
-	KeyOpenapiToken      = "openapi_token"
-	KeyActiveWebUI       = "active_webui"
+	KeyPageSize     = "page_size"
+	KeyCookieDays   = "cookie_days"
+	KeyOpenapiToken = "openapi_token"
+	KeyActiveWebUI  = "active_webui"
 
 	// 容器内存与缓存回收设置 Key 常量
 	KeyCacheTrimEnabled = "cache_trim_enabled" // 智能内存回收总开关
@@ -73,7 +73,7 @@ const (
 	KeyOauth2DefaultRole  = "oauth2_default_role"  // OAuth 2.0 独立首次登录默认角色
 
 	// System Settings Key 常量
-	KeyInitialized = "initialized"
+	KeyInitialized               = "initialized"
 	KeyUnifiedTaskConfigMigrated = "unified_task_config_migrated"
 	// KeyLogRetention = "log_retention" // Deprecated
 
@@ -132,10 +132,10 @@ const (
 	EventTaskCancelled = "task_cancelled"
 
 	// 其他事件类型
-	EventSystemNotice = "system_notice"
-	EventSchedulerLog = "scheduler_log"
-	EventNotifySent   = "notify_sent"
-	EventAppLogAdded  = "app_log_added"
+	EventSystemNotice   = "system_notice"
+	EventSchedulerLog   = "scheduler_log"
+	EventNotifySent     = "notify_sent"
+	EventAppLogAdded    = "app_log_added"
 	EventBackupRestored = "backup_restored"
 
 	// WebSocket 消息类型
@@ -166,25 +166,8 @@ const (
 	TaskStatusQueued    = "queued"
 
 	// 任务类型
-	TaskTypeNormal          = "task"
-	TaskTypeRepo            = "repo"
-	TaskTypeApp             = "app"
-	TaskTypeAgentSyncScript = "agent_sync_script"
-
-	// Agent 同步模式
-	SyncModeCron     = "cron"     // 定时计划同步
-	SyncModeRealtime = "realtime" // 实时监听变动同步
-	SyncModeHybrid   = "hybrid"   // 混合模式 (实时变动 + 定时全量兜底)
-
-	// Agent 能力标志
-	CapabilityYamux = "yamux"
-	CapabilitySync  = "sync"
-
-	// 应用状态
-	AppStatusInstalled = "installed"
-	AppStatusError     = "error"
-	AppStatusDisabled  = "disabled"
-
+	TaskTypeNormal = "task"
+	TaskTypeRepo   = "repo"
 	// 任务置顶类型
 	PinTypeNone = "none"
 	PinTypeTop  = "top"
@@ -193,10 +176,6 @@ const (
 	TriggerTypeWebhook      = "webhook"
 	TriggerTypeCron         = "cron"
 	TriggerTypeBaihuStartup = "baihu_startup"
-
-	// Agent 状态
-	AgentStatusOnline  = "online"
-	AgentStatusOffline = "offline"
 
 	// AppLog 分类
 	LogCategoryDefault      = "default"
@@ -240,10 +219,10 @@ const (
 	ScriptsDirPlaceholder = "$SCRIPTS_DIR$"
 
 	// 容器 Page Cache 智能控存相关环境变量 Key
-	EnvKeyMiseDataDir   = "MISE_DATA_DIR"
-	EnvKeyCacheTrimSpec = "BH_CACHE_TRIM_SPEC"
-	EnvKeyCacheMaxMB      = "BH_CACHE_MAX_MB"
-	EnvKeyCacheTrimDirs   = "BH_CACHE_TRIM_DIRS"
+	EnvKeyMiseDataDir      = "MISE_DATA_DIR"
+	EnvKeyCacheTrimSpec    = "BH_CACHE_TRIM_SPEC"
+	EnvKeyCacheMaxMB       = "BH_CACHE_MAX_MB"
+	EnvKeyCacheTrimDirs    = "BH_CACHE_TRIM_DIRS"
 	EnvKeyMemWatermarkRate = "BH_MEM_WATERMARK_RATE"
 
 	// 容器 Page Cache 智能控存默认配置
@@ -285,9 +264,9 @@ var DefaultIcon = `<svg t="1766107903919" class="icon" viewBox="0 0 1024 1024" v
 // DefaultSettings 默认系统设置
 var DefaultSettings = map[string]map[string]string{
 	SectionSite: {
-		KeyTitle:       "白虎面板",
-		KeySubtitle:    "极致轻量、高性能的自动化任务调度平台",
-		KeyIcon:        DefaultIcon,
+		KeyTitle:            "白虎面板",
+		KeySubtitle:         "极致轻量、高性能的自动化任务调度平台",
+		KeyIcon:             DefaultIcon,
 		KeyPageSize:         "10",
 		KeyCookieDays:       "7",
 		KeyActiveWebUI:      "default",

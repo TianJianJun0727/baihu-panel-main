@@ -44,7 +44,7 @@ func TestNotificationFilterRules(t *testing.T) {
 	setupTestDB(t)
 
 	db := database.DB
-	
+
 	enabledVal := true
 	db.Create(&models.NotifyWay{
 		ID:      "ch_test",
@@ -102,7 +102,7 @@ func TestNotificationFilterRules(t *testing.T) {
 		mu.Lock()
 		loggedEvents = nil
 		mu.Unlock()
-		
+
 		eventPayload := eventbus.Event{
 			Type: constant.EventTaskFailed,
 			Payload: map[string]interface{}{
@@ -311,89 +311,6 @@ func TestExtractCustomVars_OverwriteAndPrecedence(t *testing.T) {
 	}
 }
 
-
-func TestOutputLooksLikeMissingEnv(t *testing.T) {
-	hits := []string{
-		"Traceback (most recent call last):\nKeyError: 'API_KEY'",
-		"config = os.environ['JWT_SECRET']",
-		"sh: 1: BARK_URL: parameter not set",
-		"bash: line 1: WS_KEY: unbound variable",
-		"Error: environment variable TG_TOKEN is not set",
-		"缺少配置：环境变量 XX_TOKEN 不能为空",
-	}
-	for _, out := range hits {
-		if !outputLooksLikeMissingEnv(out) {
-			t.Errorf("应命中缺失变量特征但未命中: %q", out)
-		}
-	}
-
-	misses := []string{
-		"",
-		"任务执行完成，共处理 100 条记录",
-		"Connected to database successfully",
-		"2026-10-24 12:00:00 INFO job done",
-	}
-	for _, out := range misses {
-		if outputLooksLikeMissingEnv(out) {
-			t.Errorf("不应命中缺失变量特征但命中: %q", out)
-		}
-	}
-}
-
-func TestBatchSaveBindings_IsolateAppBindings(t *testing.T) {
-	setupTestDB(t)
-	svc := NewNotificationService()
-
-	// 写入应用托管绑定与原有手工绑定
-	database.DB.Create(&models.NotifyBinding{
-		ID:     "b_app_1",
-		Type:   constant.BindingTypeTask,
-		Event:  constant.EventTaskSuccess,
-		WayID:  "way_1",
-		DataID: "task_1",
-		Source: "app",
-		AppID:  "app_1",
-		RuleID: "rule_1",
-	})
-	database.DB.Create(&models.NotifyBinding{
-		ID:     "b_manual_old",
-		Type:   constant.BindingTypeTask,
-		Event:  constant.EventTaskFailed,
-		WayID:  "way_2",
-		DataID: "task_1",
-		Source: "manual",
-	})
-
-	// 批量保存新的手工绑定
-	err := svc.BatchSaveBindings(constant.BindingTypeTask, "task_1", []models.NotifyBinding{
-		{
-			Event: constant.EventTaskTimeout,
-			WayID: "way_3",
-		},
-	})
-	if err != nil {
-		t.Fatalf("BatchSaveBindings 失败: %v", err)
-	}
-
-	var all []models.NotifyBinding
-	database.DB.Where("data_id = ?", "task_1").Find(&all)
-	if len(all) != 2 {
-		t.Fatalf("期望保留应用托管绑定并更新手工绑定共 2 条，实际: %d", len(all))
-	}
-
-	var appCount, manualCount int
-	for _, b := range all {
-		if b.Source == "app" && b.ID == "b_app_1" {
-			appCount++
-		} else if b.Source == "manual" && b.Event == constant.EventTaskTimeout {
-			manualCount++
-		}
-	}
-	if appCount != 1 || manualCount != 1 {
-		t.Fatalf("隔离结果异常: appCount=%d, manualCount=%d, all=%+v", appCount, manualCount, all)
-	}
-}
-
 func TestHandleEvent_SendWhenAndRuleTemplate(t *testing.T) {
 	setupTestDB(t)
 
@@ -437,14 +354,11 @@ func TestHandleEvent_SendWhenAndRuleTemplate(t *testing.T) {
 	})
 
 	database.DB.Create(&models.NotifyBinding{
-		ID:     "b_app_cond",
+		ID:     "b_task_cond",
 		Type:   constant.BindingTypeTask,
 		Event:  constant.EventTaskSuccess,
 		WayID:  "way_rule",
 		DataID: "t_cond",
-		Source: "app",
-		AppID:  "app_1",
-		RuleID: "conditional-reminder",
 		Extra:  models.BigText(extraBytes),
 	})
 

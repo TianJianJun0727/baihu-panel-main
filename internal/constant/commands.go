@@ -45,29 +45,6 @@ var Commands = []CommandSpec{
 		},
 	},
 	{
-		Name:        "app",
-		Description: "白虎声明式应用的解析、安装部署、场景切换与生命周期管理",
-		SubCommands: map[string]string{
-			"apply":  "解析并应用本地或远程 app.yaml",
-			"list":   "查看已安装的应用列表",
-			"info":   "查看指定应用的详细信息",
-			"switch": "一键切换应用的运行场景预设",
-			"remove": "卸载应用并清理受控任务",
-		},
-		SubFlags: map[string][]string{
-			"apply":  {"--scenario", "--skip-setup", "--skip-sync", "--clean-data"},
-			"switch": {"--scenario"},
-			"remove": {"--clean-data"},
-		},
-		SubPrompts: map[string]string{
-			"apply":  "app.yaml 本地文件路径或远程 URL (可追加 --scenario 等):",
-			"info":   "目标应用ID或应用标识名 (输入 b 返回):",
-			"switch": "应用ID或应用标识名 (可追加 --scenario):",
-			"remove": "要卸载的应用ID或标识名 (可追加 --clean-data):",
-		},
-		Flags: []string{"--scenario", "--skip-setup", "--skip-sync", "--clean-data"},
-	},
-	{
 		Name:        "reposync",
 		Description: "同步远程 Git 仓库或文件到本地目录",
 		ArgPrompt:   "reposync 选项参数 (直接回车执行默认向导/全量同步):",
@@ -85,14 +62,6 @@ var Commands = []CommandSpec{
 		Description: "一键补全指定任务日志中的缺失依赖包",
 		ArgPrompt:   "报错的任务日志ID (Log ID):",
 		ArgHelp:     "输入任务运行流水产生的 Log ID，系统将自动分析缺失依赖并安装",
-	},
-	{
-		Name:        "agentsync",
-		Description: "同步本地脚本与目录至远程 Agent 节点",
-		ArgPrompt:   "agentsync 选项参数 (例如: --agent default，直接回车执行默认):",
-		Flags: []string{
-			"--task-id", "--agent", "--mapping", "--mappings", "--clean-target", "--ignore", "--timeout",
-		},
 	},
 	{
 		Name:          "server",
