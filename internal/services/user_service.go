@@ -72,7 +72,10 @@ func (us *UserService) ExistUserByRole(role string) (bool, error) {
 func (us *UserService) GetUserByID(id string) (*models.User, error) {
 	var user models.User
 	res := database.DB.Where("id = ?", id).Limit(1).Find(&user)
-	if res.Error != nil || res.RowsAffected == 0 {
+	if res.Error == nil && res.RowsAffected == 0 {
+		return nil, gorm.ErrRecordNotFound
+	}
+	if res.Error != nil {
 		return nil, res.Error
 	}
 	return &user, nil
@@ -197,7 +200,7 @@ func (us *UserService) SaveAccount(actor, id, username, role, password string, d
 		}
 		return u.ID, nil
 	}
-	res := database.DB.Model(&models.User{}).Where("id = ?", id).Updates(updates)
+	res := database.DB.Model(&models.User{}).Where("id = ? AND id <> ?", id, actor).Updates(updates)
 	if res.Error != nil || res.RowsAffected != 1 {
 		return "", fmt.Errorf("账号不存在或更新失败")
 	}
