@@ -129,7 +129,7 @@ onMounted(loadData)
           <div class="flex items-center gap-2">
             <CardTitle class="text-base flex items-center gap-2">
               <KeyRound class="w-4 h-4 text-primary" />
-              <span>账户凭据管理</span>
+              <span>登录账号与密码</span>
             </CardTitle>
           </div>
           <CardDescription class="text-xs leading-relaxed pt-0.5">
@@ -173,11 +173,11 @@ onMounted(loadData)
           <div class="space-y-1.5">
             <Label class="text-xs font-medium text-foreground flex items-center gap-1.5">
               <User class="w-3.5 h-3.5 text-muted-foreground" />
-              <span>新账户名</span>
+              <span>用户名</span>
             </Label>
             <Input
               v-model="username"
-              placeholder="输入新的管理员登录账号"
+              placeholder="输入新的登录用户名"
               class="h-9 text-xs"
 
             />

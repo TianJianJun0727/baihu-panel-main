@@ -183,32 +183,31 @@ onMounted(() => {
 </script>
 
 <template>
-  <Tabs v-model="activeTab" class="space-y-6">
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+  <Tabs v-model="activeTab" class="gap-5">
+    <div class="panel-list-heading">
       <div class="flex flex-col shrink-0">
         <h2 class="text-xl sm:text-2xl font-bold tracking-tight">环境变量</h2>
-        <p class="text-muted-foreground text-xs mt-0.5 ml-0.5">
+        <p class="text-muted-foreground text-sm mt-1">
           {{ activeTab === ENV_TYPE.SECRET ? '管理密码、令牌等需要加密保存的变量' : '管理脚本执行时的环境变量' }}
         </p>
       </div>
 
-      <div class="flex flex-row items-center flex-wrap gap-2 w-full md:w-auto md:ml-auto md:justify-end">
+      <div class="flex flex-row items-center flex-wrap gap-2 w-full xl:w-auto xl:ml-auto xl:justify-end">
         <!-- 搜索与操作 -->
-        <div class="flex flex-row items-center gap-2 w-full sm:flex-1 md:flex-none md:w-auto text-sm">
-          <div class="relative flex-1 md:flex-none md:w-[150px] lg:w-[200px] group">
+        <div class="flex flex-row items-center gap-2 w-full sm:flex-1 xl:flex-none xl:w-auto text-sm">
+          <div class="relative flex-1 min-w-0 xl:flex-none xl:w-[180px] group">
             <Search class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
             <Input v-model="filterName" type="search" name="env_filter_search" autocomplete="off" placeholder="搜索名称..." class="h-9 pl-9 w-full bg-muted/20 border-muted-foreground/10 focus:bg-background text-sm" @input="handleSearch" />
           </div>
-          <div class="w-[120px] lg:w-[150px] shrink-0">
+          <div class="flex-1 min-w-0 xl:flex-none xl:w-[150px]">
             <TagInput v-model="filterTags" placeholder="标签过滤..." :icon="Tag" multiple :fetchTags="api.env.tags" class="h-9 bg-muted/20 border-muted-foreground/10 focus:bg-background text-sm" @enter="handleSearch" @update:modelValue="handleSearch" />
           </div>
           
-          <Button variant="outline" class="h-9 px-3 shrink-0 shadow-sm" @click="openCreate" :disabled="activeTab === ENV_TYPE.SECRET && !isSecretSet">
-            <Plus class="h-4 w-4 md:mr-2" /> <span class="hidden md:inline">新建{{ activeTab === ENV_TYPE.SECRET ? '加密变量' : '变量' }}</span>
-          </Button>
         </div>
-
-        <TabsList class="h-9 p-0.5 bg-muted/20 border border-border/40 rounded-lg w-full sm:w-auto">
+        <Button class="order-last h-9 px-3" @click="openCreate" :disabled="activeTab === ENV_TYPE.SECRET && !isSecretSet">
+          <Plus class="size-4" />新建变量
+        </Button>
+        <TabsList class="h-9 p-0.5 bg-muted/40 border border-border/40 rounded-lg flex-1 sm:flex-none sm:w-auto">
           <TabsTrigger value="normal" class="px-3 h-8 text-xs gap-1.5 font-medium transition-all flex-1 sm:flex-none">
             <Terminal class="w-3.5 h-3.5 opacity-70" />
             <span>普通变量</span>
@@ -241,11 +240,11 @@ onMounted(() => {
       </p>
     </div>
 
-    <div v-else class="rounded-lg border bg-card overflow-hidden">
+    <div v-else class="panel-table">
       <!-- ========== 1. 大屏布局 (Large >= 1280px) ========== -->
       <div class="hidden xl:block">
         <!-- 表头 -->
-        <div class="flex items-center gap-4 px-4 py-1.5 border-b bg-muted/20 text-xs text-muted-foreground font-medium">
+        <div class="flex panel-table-head gap-4">
           <span class="w-12 shrink-0 pl-1">序号</span>
           <span class="w-48 shrink-0">名称</span>
           <span class="flex-1 min-w-0">值 / 内容</span>
@@ -256,11 +255,11 @@ onMounted(() => {
         </div>
         <!-- 列表 -->
         <div class="divide-y text-sm">
-          <div v-if="!envVars || envVars.length === 0" class="text-sm text-muted-foreground text-center py-12">
-            {{ activeTab === ENV_TYPE.SECRET ? '暂无加密变量' : '暂无普通变量' }}
+          <div v-if="!envVars || envVars.length === 0" class="panel-table-empty">
+            {{ filterName || filterTags ? '没有匹配的变量' : activeTab === ENV_TYPE.SECRET ? '暂无加密变量' : '暂无普通变量' }}
           </div>
           <div v-for="(env, index) in envVars" :key="`large-${env.id}`"
-            class="flex items-center gap-4 px-4 py-1.5 hover:bg-muted/30 transition-colors">
+            class="flex panel-table-row gap-4">
             <div class="w-12 shrink-0 pl-1 text-muted-foreground tabular-nums text-[11px]">#{{ total - (currentPage - 1) * pageSize - index }}</div>
             
             <div class="w-48 shrink-0 flex flex-col gap-1 justify-center overflow-hidden">
@@ -318,7 +317,7 @@ onMounted(() => {
       <!-- ========== 2. 中屏布局 (Small to Large) ========== -->
       <div class="hidden sm:block xl:hidden">
         <!-- 表头 -->
-        <div class="flex items-center gap-4 px-4 py-1.5 border-b bg-muted/20 text-xs text-muted-foreground font-medium">
+        <div class="flex panel-table-head gap-4">
           <span class="w-12 shrink-0 pl-1">序号</span>
           <span class="w-48 shrink-0">名称</span>
           <span class="flex-1 min-w-0">值 / 内容</span>
@@ -328,7 +327,7 @@ onMounted(() => {
         <!-- 列表 -->
         <div class="divide-y text-sm">
           <div v-for="(env, index) in envVars" :key="`med-${env.id}`"
-            class="flex items-center gap-4 px-4 py-2 hover:bg-muted/30 transition-colors">
+            class="flex panel-table-row gap-4">
             <div class="w-12 shrink-0 pl-1 text-muted-foreground tabular-nums text-[10px]">#{{ total - (currentPage - 1) * pageSize - index }}</div>
             
             <div class="w-48 shrink-0 flex flex-col gap-1 justify-center overflow-hidden">
@@ -377,8 +376,8 @@ onMounted(() => {
 
       <!-- ========== 3. 小屏布局 (Small < 640px) ========== -->
       <div class="divide-y sm:hidden">
-        <div v-if="!envVars || envVars.length === 0" class="text-sm text-muted-foreground text-center py-12">
-          {{ activeTab === ENV_TYPE.SECRET ? '暂无加密变量' : '暂无普通变量' }}
+        <div v-if="!envVars || envVars.length === 0" class="panel-table-empty">
+          {{ filterName || filterTags ? '没有匹配的变量' : activeTab === ENV_TYPE.SECRET ? '暂无加密变量' : '暂无普通变量' }}
         </div>
         <div v-for="(env, index) in envVars" :key="`small-${env.id}`" class="p-3 hover:bg-muted/50 transition-colors">
           <div class="flex items-start justify-between mb-3 border-b border-border/40 pb-2">

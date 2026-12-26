@@ -3,7 +3,7 @@ import { currentMember, roles, isAdmin, canVisit } from '@/access'
 import { ref, onMounted } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { resetAuthCache } from '@/router'
-import { LayoutDashboard, ListTodo, FileCode, Settings, LogOut, ScrollText, Terminal, Variable, Tags, KeyRound, Menu, X, Globe, Bell, Activity } from 'lucide-vue-next'
+import { LayoutDashboard, ListTodo, FileCode, Settings, LogOut, ScrollText, Terminal, Variable, Tags, NotebookText, Menu, X, Globe, Bell, Activity } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import SystemNotice from '@/components/SystemNotice.vue'
@@ -23,12 +23,13 @@ const navItems: Array<{ to: string; icon: any; label: string; exact: boolean; ba
   { to: '/languages', icon: Globe, label: '依赖管理', exact: true },
   { to: '/terminal', icon: Terminal, label: '在线终端', exact: true },
   { to: '/notify', icon: Bell, label: '通知管理', exact: true },
-  { to: '/logs', icon: KeyRound, label: '系统日志', exact: true },
+  { to: '/logs', icon: NotebookText, label: '系统日志', exact: true },
   { to: '/monitor', icon: Activity, label: '系统监控', exact: true },
   { to: '/settings', icon: Settings, label: '系统设置', exact: true },
 ]
 
 function isItemActive(item: (typeof navItems)[0]) {
+  if (item.to === '/languages' && route.path === '/dependencies') return true
   if (item.exact) {
     return route.path === item.to
   }
@@ -57,7 +58,7 @@ onMounted(() => {
 
 <template>
   <!-- Root Container: Handles the background and centering on 2K+ screens -->
-  <div class="h-screen w-full bg-slate-50/50 dark:bg-zinc-950 flex items-center justify-center 3xl:p-8 transition-all duration-500 overflow-hidden">
+  <div class="h-dvh w-full bg-slate-50/50 dark:bg-zinc-950 flex items-center justify-center 3xl:p-8 transition-all duration-500 overflow-hidden">
     
     <!-- Application Card: The main floating surface -->
     <div
@@ -72,26 +73,27 @@ onMounted(() => {
   
       <!-- Sidebar -->
       <aside :class="[
-        'fixed lg:static inset-y-0 z-50 w-44 border-r bg-background flex flex-col transition-all duration-300 ease-in-out',
+        'fixed lg:static inset-y-0 z-50 w-52 lg:w-48 border-r bg-background flex flex-col transition-all duration-300 ease-in-out',
         mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
       ]">
-        <div class="h-14 flex items-center justify-center px-4 font-semibold text-lg border-b border-slate-200/60 dark:border-white/10 relative">
-          <span>{{ siteSettings.title }}</span>
-          <Button variant="ghost" size="icon" class="h-8 w-8 lg:hidden absolute right-2" @click="mobileMenuOpen = false">
+        <div class="h-14 shrink-0 flex items-center justify-start pl-6 pr-10 font-semibold text-lg border-b border-slate-200/60 dark:border-white/10 relative">
+          <span class="truncate" :title="siteSettings.title">{{ siteSettings.title }}</span>
+          <Button variant="ghost" size="icon" class="h-8 w-8 lg:hidden absolute right-2" aria-label="关闭菜单" @click="mobileMenuOpen = false">
             <X class="h-4 w-4" />
           </Button>
         </div>
-        <nav class="flex-1 px-3 py-3 space-y-1 flex flex-col items-center overflow-y-auto">
+        <nav class="flex-1 px-3 py-3 gap-1 flex flex-col items-center overflow-y-auto">
           <RouterLink v-for="item in navItems.filter(item => canVisit(item.to))" :key="item.to" :to="item.to" custom v-slot="{ navigate }">
-            <Button variant="ghost"
+            <div v-if="isAdmin && ['/environments', '/logs'].includes(item.to)" class="my-1 h-px bg-border/70 w-full shrink-0" />
+            <Button variant="ghost" :aria-current="isItemActive(item) ? 'page' : undefined"
               :class="[
-                'justify-center gap-2.5 h-9 px-3 w-full max-w-[140px] transition-all duration-200 menu-item relative',
+                'grid grid-cols-[1rem_1fr] text-left gap-3 h-9 px-4 w-full transition-colors menu-item relative',
                 isItemActive(item) 
-                  ? 'bg-secondary text-foreground font-bold' 
+                  ? 'bg-primary/10 text-primary font-semibold'
                   : 'text-foreground/80 hover:text-foreground hover:bg-secondary/50'
               ]"
               @click="handleNavClick(navigate)">
-              <component :is="item.icon" class="h-4 w-4 shrink-0" />
+              <component :is="item.icon" class="size-4 shrink-0" />
               <span>{{ item.to === '/settings' && !isAdmin ? '账号安全' : item.label }}</span>
               <span
                 v-if="item.badge"
@@ -104,7 +106,7 @@ onMounted(() => {
         </nav>
         <div class="px-3 py-4 3xl:pb-12 border-t border-slate-200/60 dark:border-white/10 flex justify-center">
           <Button variant="ghost" 
-            class="justify-start 3xl:justify-center gap-3 h-9 px-3 w-content 3xl:w-full 3xl:max-w-[140px] text-muted-foreground hover:text-foreground transition-all whitespace-nowrap"
+            class="justify-start gap-3 h-9 px-4 w-full text-muted-foreground hover:text-foreground transition-all whitespace-nowrap"
             @click="logout">
             <LogOut class="h-4 w-4 shrink-0" />
             <span class="truncate">退出登录</span>
@@ -117,7 +119,7 @@ onMounted(() => {
         <!-- Top Navigation Bar -->
         <header class="h-14 border-b border-slate-200/60 dark:border-white/10 bg-background flex items-center justify-between px-4 lg:px-6 shrink-0 sticky top-0 z-30">
           <div class="flex items-center gap-2 sm:gap-3 flex-1 min-w-0 mr-4">
-            <Button variant="ghost" size="icon" class="h-9 w-9 lg:hidden shrink-0" @click="mobileMenuOpen = true">
+            <Button variant="ghost" size="icon" class="h-9 w-9 lg:hidden shrink-0" aria-label="打开菜单" @click="mobileMenuOpen = true">
               <Menu class="h-5 w-5 text-muted-foreground" />
             </Button>
             <div class="flex flex-col sm:flex-row sm:items-baseline sm:gap-2 truncate min-w-0 flex-1">
@@ -125,7 +127,7 @@ onMounted(() => {
             </div>
           </div>
           <div class="flex items-center gap-1 sm:gap-2.5 shrink-0">
-            <span v-if="currentMember" class="text-xs text-muted-foreground max-w-36 truncate">{{ currentMember.username }} · {{ roles[currentMember.role] }}</span>
+            <span v-if="currentMember" class="text-xs text-muted-foreground max-w-24 sm:max-w-40 truncate">{{ currentMember.username }} · {{ roles[currentMember.role] }}</span>
             <SystemNotice v-if="isAdmin" />
             <ThemeToggle />
           </div>
@@ -133,7 +135,7 @@ onMounted(() => {
   
         <!-- Page View Container -->
         <div class="flex-1 relative bg-background/50 flex flex-col overflow-hidden">
-          <div class="flex-1 p-4 lg:p-6 mx-auto w-full overflow-y-auto custom-scrollbar flex flex-col">
+          <div :key="route.path" class="flex-1 p-4 lg:p-6 mx-auto w-full overflow-y-auto custom-scrollbar flex flex-col">
             <RouterView />
           </div>
         </div>

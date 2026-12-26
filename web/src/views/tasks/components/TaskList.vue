@@ -46,7 +46,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="rounded-lg border bg-card overflow-hidden">
+  <div class="panel-table">
     <!-- 小屏 (sm:hidden) 专属多选控制条：当有选中项时展示在列表顶部 -->
     <div
       v-if="hasSelection"
@@ -68,7 +68,7 @@ const emit = defineEmits<{
     </div>
 
     <!-- 大屏/中屏统一表格头部 (sm 隐藏，md/lg 显示) -->
-    <div class="hidden sm:flex items-center gap-2 px-4 py-2 border-b bg-muted/20 text-xs text-muted-foreground font-medium select-none group/header">
+    <div class="hidden sm:flex panel-table-head gap-2 select-none group/header">
       <!-- 对应 StatusDot 宽度的微距占位，保持与行内首项像素级对齐 -->
       <span class="w-2 shrink-0" />
 
@@ -135,8 +135,8 @@ const emit = defineEmits<{
 
     <!-- 列表数据 -->
     <div class="divide-y text-sm">
-      <div v-if="tasks.length === 0" class="text-sm text-muted-foreground text-center py-12">
-        暂无符合条件的任务
+      <div v-if="tasks.length === 0" class="panel-table-empty">
+        <slot name="empty">没有匹配的任务</slot>
       </div>
       <div v-for="(task, index) in tasks" :key="task.id" class="w-full">
 

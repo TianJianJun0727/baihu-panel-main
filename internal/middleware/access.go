@@ -41,7 +41,7 @@ func sharedAllowed(c *gin.Context, role, path string) bool {
 	case "GET /settings/paths", "GET /mise/ls":
 		return true
 	case "GET /settings/:section", "PUT /settings/:section":
-		return c.Param("section") == "task_qviews" || c.Param("section") == "ui"
+		return c.Param("section") == "ui"
 	case "GET /settings/:section/:key":
 		return c.Param("section") == "ui" && c.Param("key") == "file_sort_method"
 	}

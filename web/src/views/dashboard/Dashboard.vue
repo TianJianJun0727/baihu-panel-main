@@ -100,7 +100,7 @@ const totalExecutions = computed(() => {
 
 const overallSuccessRate = computed(() => {
   const total = totalExecutions.value
-  if (!total) return '100.0'
+  if (!total) return null
   const success = sendStats.value.reduce((sum, item) => sum + item.success, 0)
   return ((success / total) * 100).toFixed(1)
 })
@@ -597,15 +597,16 @@ onUnmounted(() => {
           </div>
           <div class="flex items-center gap-2 self-start sm:self-auto">
             <Badge variant="secondary" class="font-normal text-[11px] font-['Inter'] tabular-nums px-2 py-0.5 bg-muted/60 text-muted-foreground border-border/60">
-              周期总计: <span class="font-medium text-foreground ml-1">{{ totalExecutions }} 次</span>
+              执行总数 <span class="font-medium text-foreground ml-1">{{ totalExecutions }} 次</span>
             </Badge>
-            <Badge variant="outline" class="font-normal text-[11px] font-['Inter'] tabular-nums px-2 py-0.5 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/5 gap-1">
+            <Badge v-if="overallSuccessRate !== null" variant="outline" class="font-normal text-[11px] font-['Inter'] tabular-nums px-2 py-0.5 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/5 gap-1">
               <CheckCircle2 class="w-3 h-3 text-emerald-500" />
               {{ overallSuccessRate }}% 成功率
             </Badge>
           </div>
         </CardHeader>
         <CardContent class="relative pt-2 pb-2.5 px-2 sm:px-4 flex-1 min-h-[280px] sm:min-h-[310px] flex flex-col justify-center">
+          <div v-if="chartsLoaded && !totalExecutions" class="absolute inset-0 bg-card rounded-b-xl grid place-content-center text-muted-foreground text-sm z-10">最近 {{ chartDays }} 天暂无执行记录</div>
           <div id="stats-chart" class="w-full h-full min-h-[260px] sm:min-h-[290px]"></div>
           <Transition
             enter-active-class="transition-opacity duration-200"

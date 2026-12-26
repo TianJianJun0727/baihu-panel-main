@@ -14,6 +14,14 @@ import AboutSettings from './AboutSettings.vue'
 import { provideSettingsTracker } from './composables/useSettingsTracker'
 import FloatingSaveBar from './components/FloatingSaveBar.vue'
 
+const tabs = {
+  security: '安全设置',
+  accounts: '账号管理',
+  site: '站点设置',
+  scheduler: '调度设置',
+  backup: '备份恢复',
+  about: '关于',
+}
 const activeTab = ref('security')
 provideSettingsTracker(activeTab)
 </script>
@@ -22,21 +30,18 @@ provideSettingsTracker(activeTab)
   <div class="space-y-6 max-w-5xl xl:max-w-6xl mx-auto w-full relative">
     <div>
       <h2 class="text-xl sm:text-2xl font-bold tracking-tight">{{ isAdmin ? '系统设置' : '账号安全' }}</h2>
-      <p class="text-muted-foreground text-sm">{{ isAdmin ? '管理系统配置和账户安全' : '管理个人密码和两步验证' }}</p>
+      <p class="text-muted-foreground text-sm">{{ isAdmin ? '管理系统配置和账号安全' : '管理个人密码和两步验证' }}</p>
     </div>
 
     <Tabs v-model="activeTab" class="w-full">
-      <TabsList v-if="isAdmin" class="w-full sm:w-auto inline-flex flex-wrap gap-y-1 sm:gap-y-0 h-auto p-1 bg-muted/50 rounded-lg">
-        <TabsTrigger value="security" class="text-xs sm:text-sm px-1 sm:px-3 py-1.5 whitespace-nowrap">安全设置</TabsTrigger>
-        <TabsTrigger value="accounts" class="text-xs sm:text-sm">账号管理</TabsTrigger>
-        <TabsTrigger value="site" class="text-xs sm:text-sm px-1 sm:px-3 py-1.5 whitespace-nowrap">站点设置</TabsTrigger>
-        <TabsTrigger value="scheduler" class="text-xs sm:text-sm px-1 sm:px-3 py-1.5 whitespace-nowrap">调度设置</TabsTrigger>
-        <TabsTrigger value="backup" class="text-xs sm:text-sm px-1 sm:px-3 py-1.5 whitespace-nowrap">备份恢复</TabsTrigger>
-        <TabsTrigger value="about" class="text-xs sm:text-sm px-1 sm:px-3 py-1.5 whitespace-nowrap">关于</TabsTrigger>
+      <TabsList v-if="isAdmin" class="grid w-full h-auto grid-cols-3 sm:grid-cols-6 gap-1 p-1 bg-muted/50">
+        <TabsTrigger v-for="(label, key) in tabs" :key="key" :value="key" class="h-9 px-1 text-xs sm:text-sm">
+          {{ label }}
+        </TabsTrigger>
       </TabsList>
 
       <!-- 安全设置：多卡片并排与流式呈现 -->
-      <TabsContent value="security" class="mt-6">
+      <TabsContent value="security" class="mt-4">
         <div class="space-y-6">
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
             <PasswordSettings />
@@ -47,21 +52,21 @@ provideSettingsTracker(activeTab)
         </div>
       </TabsContent>
 
-      <TabsContent v-if="isAdmin" value="accounts" class="mt-6"><AccountSettings /></TabsContent>
-      <TabsContent v-if="isAdmin" value="site" class="mt-6">
+      <TabsContent v-if="isAdmin" value="accounts" class="mt-4"><AccountSettings @security="activeTab = 'security'" /></TabsContent>
+      <TabsContent v-if="isAdmin" value="site" class="mt-4">
         <SiteSettings />
       </TabsContent>
 
 
-      <TabsContent v-if="isAdmin" value="scheduler" class="mt-6">
+      <TabsContent v-if="isAdmin" value="scheduler" class="mt-4">
         <SchedulerSettings />
       </TabsContent>
 
-      <TabsContent v-if="isAdmin" value="backup" class="mt-6">
+      <TabsContent v-if="isAdmin" value="backup" class="mt-4">
         <BackupSettings />
       </TabsContent>
 
-      <TabsContent v-if="isAdmin" value="about" class="mt-6">
+      <TabsContent v-if="isAdmin" value="about" class="mt-4">
         <AboutSettings />
       </TabsContent>
     </Tabs>

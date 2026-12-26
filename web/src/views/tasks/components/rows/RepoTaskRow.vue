@@ -60,7 +60,7 @@ function getRepoConfig(task: Task) {
   <div>
     <!-- ========== 1. 大屏/中屏 (Desktop/Tablet >= 640px) ========== -->
     <div
-      class="hidden sm:flex items-center gap-2 px-4 py-1.5 transition-colors group"
+      class="hidden sm:flex panel-table-row gap-2 group"
       :class="selected ? 'bg-primary/[0.07] border-l-2 border-primary' : 'hover:bg-muted/30'"
     >
       <StatusDot

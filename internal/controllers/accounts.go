@@ -50,6 +50,12 @@ func (ac *AuthController) ListOperations(c *gin.Context) {
 	if id := c.Query("user_id"); id != "" {
 		q = q.Where("user_id = ?", id)
 	}
+	switch c.Query("result") {
+	case "success":
+		q = q.Where("status < ?", 400)
+	case "failure":
+		q = q.Where("status >= ?", 400)
+	}
 	var total int64
 	var rows []models.OperationLog
 	if q.Count(&total).Error != nil || q.Order("created_at desc, id desc").Limit(p.PageSize).Offset((p.Page-1)*p.PageSize).Find(&rows).Error != nil {

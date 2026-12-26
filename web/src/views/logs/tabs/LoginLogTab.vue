@@ -125,9 +125,9 @@ defineExpose({
 <template>
     <div class="space-y-4">
 
-        <div class="rounded-lg border bg-card overflow-hidden">
+        <div class="panel-table">
             <!-- ========== 1. 大屏表头 (Large >= 1024px) ========== -->
-            <div class="hidden lg:flex items-center gap-4 px-4 py-2 border-b bg-muted/20 text-sm text-muted-foreground font-medium">
+            <div class="hidden lg:flex panel-table-head gap-4">
                 <span class="w-16 shrink-0 pl-1">序号</span>
                 <span class="w-32 shrink-0">用户信息</span>
                 <span class="w-40 shrink-0">IP 地址</span>
@@ -136,7 +136,7 @@ defineExpose({
             </div>
 
             <!-- ========== 2. 中屏表头 (Medium 640px - 1024px) ========== -->
-            <div class="hidden sm:flex lg:hidden items-center gap-4 px-4 py-2 border-b bg-muted/20 text-sm text-muted-foreground font-medium">
+            <div class="hidden sm:flex lg:hidden panel-table-head gap-4">
                 <span class="w-24 shrink-0">用户信息</span>
                 <span class="w-32 shrink-0">IP 地址</span>
                 <span class="flex-1 min-w-0">设备信息 (UA)</span>
@@ -145,7 +145,7 @@ defineExpose({
 
             <!-- 列表内容 -->
             <div class="divide-y text-sm">
-                <div v-if="!logs || logs.length === 0" class="text-sm text-muted-foreground text-center py-8">
+                <div v-if="!logs || logs.length === 0" class="panel-table-empty">
                     暂无登录日志
                 </div>
 
@@ -183,7 +183,7 @@ defineExpose({
                 </div>
 
                 <div v-for="log in logs" :key="`medium-${log.id}`"
-                    class="hidden sm:flex lg:hidden items-center gap-4 px-4 py-2.5 hover:bg-muted/50 transition-colors">
+                    class="hidden sm:flex lg:hidden panel-table-row gap-4">
                     <div class="w-24 shrink-0 flex items-center gap-2 min-w-0">
                         <span :class="['h-1.5 w-1.5 rounded-full shrink-0', log.status === 'success' ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.3)]' : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.3)]']"></span>
                         <span class="font-medium truncate text-sm">{{ log.username }}</span>
@@ -204,7 +204,7 @@ defineExpose({
 
                 <!-- ========== 3. 大屏布局 (Large >= 1024px) - 用户调好 ========== -->
                 <div v-for="(log, index) in logs" :key="`large-${log.id}`"
-                    class="hidden lg:flex items-center gap-4 px-4 py-2 hover:bg-muted/50 transition-colors">
+                    class="hidden lg:flex panel-table-row gap-4">
                     <span class="w-16 shrink-0 text-muted-foreground text-[11px] pl-1">#{{ total - (currentPage - 1) * pageSize - index }}</span>
                     <div class="w-32 shrink-0 flex items-center gap-2 min-w-0 text-[13px]">
                         <span :class="['h-2 w-2 rounded-full shrink-0', log.status === 'success' ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.3)]' : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.3)]']"></span>

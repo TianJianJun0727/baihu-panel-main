@@ -434,7 +434,7 @@ onMounted(async () => {
     </div>
 
     <div class="mt-4">
-      <div class="rounded-lg border bg-card overflow-x-auto">
+      <div class="panel-table overflow-x-auto">
         <!-- 工具栏 -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3 sm:px-4 py-2.5 sm:py-3 border-b bg-muted/10">
           <!-- 第一行：包数和搜索框 -->
@@ -474,7 +474,7 @@ onMounted(async () => {
 
         <!-- 表头 -->
         <div
-          class="flex items-center gap-2 sm:gap-4 px-3 sm:px-4 h-10 border-b bg-muted/20 text-xs text-muted-foreground font-bold uppercase tracking-wider">
+          class="flex panel-table-head gap-2 sm:gap-4">
           <div class="w-6 sm:w-8 shrink-0 flex items-center justify-center">
             <input
               type="checkbox"
@@ -492,16 +492,16 @@ onMounted(async () => {
 
         <!-- 列表 -->
         <div class="divide-y max-h-[480px] overflow-y-auto">
-          <div v-if="loading" class="text-center py-8 text-muted-foreground">
+          <div v-if="loading" class="panel-table-empty">
             <Loader2 class="h-5 w-5 animate-spin mx-auto mb-2" />
             加载中...
           </div>
-          <div v-else-if="filteredDeps.length === 0" class="text-center py-8 text-muted-foreground">
+          <div v-else-if="filteredDeps.length === 0" class="panel-table-empty">
             <Package class="h-8 w-8 mx-auto mb-2 opacity-50" />
             {{ searchQuery ? '无匹配结果' : '暂无依赖包' }}
           </div>
           <div v-else v-for="(dep, index) in filteredDeps" :key="dep.id"
-            class="flex items-center gap-2 sm:gap-4 px-3 sm:px-4 h-10 hover:bg-muted/30 transition-colors group"
+            class="flex panel-table-row gap-2 sm:gap-4 group"
             :class="{ 'bg-primary/5': selectedDeps.includes(dep.id) }">
             <div class="w-6 sm:w-8 shrink-0 flex items-center justify-center">
               <input

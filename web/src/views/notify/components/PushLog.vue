@@ -165,9 +165,9 @@ function onDialogClose(open: boolean) {
       </AlertDialogContent>
     </AlertDialog>
 
-    <div class="rounded-lg border bg-card overflow-hidden">
+    <div class="panel-table">
       <!-- ========== 1. 大屏表头 (Large >= 1024px) ========== -->
-      <div class="hidden lg:flex items-center gap-4 px-4 py-2 border-b bg-muted/20 text-sm text-muted-foreground font-medium">
+      <div class="hidden lg:flex panel-table-head gap-4">
         <span class="w-16 shrink-0 pl-1">序号</span>
         <span class="w-56 shrink-0 px-2 pl-6">标题及渠道</span>
         <span class="flex-1 min-w-0 px-2 font-not-medium">内容详情</span>
@@ -175,7 +175,7 @@ function onDialogClose(open: boolean) {
       </div>
 
       <!-- ========== 2. 中屏表头 (Medium 640px - 1024px) ========== -->
-      <div class="hidden sm:flex lg:hidden items-center gap-4 px-4 py-2 border-b bg-muted/20 text-sm text-muted-foreground font-medium">
+      <div class="hidden sm:flex lg:hidden panel-table-head gap-4">
         <span class="w-48 shrink-0">项目</span>
         <span class="flex-1 min-w-0">内容摘要</span>
         <span class="w-40 shrink-0 text-right">时间信息</span>
@@ -183,7 +183,7 @@ function onDialogClose(open: boolean) {
 
       <!-- 列表内容 -->
       <div class="divide-y text-sm">
-        <div v-if="logs.length === 0 && !loading" class="text-sm text-muted-foreground text-center py-8">
+        <div v-if="logs.length === 0 && !loading" class="panel-table-empty">
           暂无推送记录
         </div>
 
@@ -223,7 +223,7 @@ function onDialogClose(open: boolean) {
 
         <!-- ========== 2. 中屏布局 (Medium 640px - 1024px) - 新抽取优化 ========== -->
         <div v-for="log in logs" :key="`medium-${log.id}`"
-          class="hidden sm:flex lg:hidden items-center gap-4 px-4 py-2.5 hover:bg-muted/50 transition-colors cursor-pointer group"
+          class="hidden sm:flex lg:hidden panel-table-row gap-4 cursor-pointer group"
           :class="[selectedLogId === log.id && 'bg-accent/50']" @click="showDetail(log)">
           <div class="w-48 shrink-0 flex items-center gap-3 min-w-0">
             <span :class="['h-2 w-2 rounded-full shrink-0', log.status === LOG_STATUS.SUCCESS ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.3)]' : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.3)]']"></span>
@@ -244,7 +244,7 @@ function onDialogClose(open: boolean) {
 
         <!-- ========== 3. 大屏布局 (Large >= 1024px) - 用户调好 ========== -->
         <div v-for="(log, index) in logs" :key="`large-${log.id}`"
-          class="hidden lg:flex items-center gap-4 px-4 py-2 hover:bg-muted/50 transition-colors cursor-pointer group"
+          class="hidden lg:flex panel-table-row gap-4 cursor-pointer group"
           :class="[selectedLogId === log.id && 'bg-accent/50']" @click="showDetail(log)">
           <span class="w-16 shrink-0 text-muted-foreground text-[11px] tabular-nums pl-1">#{{ getLogIndex(index) }}</span>
           <div class="w-56 shrink-0 flex items-center gap-3 min-w-0 text-[13px]">

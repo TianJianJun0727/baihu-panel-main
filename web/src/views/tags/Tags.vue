@@ -172,16 +172,16 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="space-y-5">
     <!-- Header -->
-    <div class="flex flex-col xl:flex-row xl:items-center gap-3 xl:gap-6 pb-2 border-b border-border/40">
+    <div class="panel-list-heading">
       <div class="flex-1 min-w-0">
         <div class="flex items-center gap-2">
-          <h1 class="text-xl font-bold tracking-tight text-foreground select-none">
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-foreground select-none">
             标签管理
           </h1>
         </div>
-        <p class="text-muted-foreground text-xs mt-0.5 ml-0.5">统一查看、重命名或清理系统中的任务与环境变量标签。</p>
+        <p class="text-muted-foreground text-sm mt-1">管理任务和环境变量的标签，查看关联资源。</p>
       </div>
 
       <!-- Controls Toolbar -->
@@ -207,11 +207,11 @@ onMounted(() => {
         </div>
 
         <div class="flex items-center gap-2 w-full sm:w-auto sm:justify-end">
-          <Button variant="outline" size="icon" class="h-9 w-9 shrink-0" @click="loadTags()" :disabled="loading" title="刷新">
+          <Button variant="outline" size="icon" class="order-1 h-9 w-9 shrink-0" @click="loadTags()" :disabled="loading" title="刷新">
             <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
           </Button>
 
-          <Button @click="openCreateDialog" class="flex-1 sm:flex-none px-2 xl:px-3 h-9 shadow-sm font-medium gap-1.5" title="新建标签">
+          <Button @click="openCreateDialog" class="order-last flex-1 sm:flex-none px-2 xl:px-3 h-9 shadow-sm font-medium gap-1.5" title="新建标签">
             <Plus class="h-4 w-4" />
             <span>新建标签</span>
           </Button>
@@ -232,12 +232,12 @@ onMounted(() => {
     </div>
 
     <!-- Table Container -->
-    <div class="rounded-lg border bg-card overflow-hidden">
+    <div class="panel-table">
       
       <!-- ========== 1. 大/中屏布局 (Large/Medium Screen >= 640px) ========== -->
       <div class="hidden sm:block">
         <!-- Table Header -->
-        <div class="flex items-center gap-4 px-4 py-1.5 border-b bg-muted/20 text-xs text-muted-foreground font-medium">
+        <div class="flex panel-table-head gap-4">
           <span class="w-12 shrink-0 pl-1">序号</span>
           <span class="w-64 shrink-0 pl-1">标签名称</span>
           <span class="w-32 shrink-0">类型</span>
@@ -252,14 +252,14 @@ onMounted(() => {
             <RefreshCw class="h-4 w-4 animate-spin text-primary" />
             <span>加载中...</span>
           </div>
-          <div v-else-if="!tags || tags.length === 0" class="p-8 text-center text-muted-foreground">
-            没有找到匹配的标签
+          <div v-else-if="!tags || tags.length === 0" class="panel-table-empty">
+          {{ filterName || activeTab !== 'all' ? '没有匹配的标签' : '暂无标签，可通过「新建标签」添加' }}
           </div>
           <div
             v-else
             v-for="(tag, idx) in tags"
             :key="tag.id"
-            class="flex items-center gap-4 px-4 py-2 hover:bg-muted/30 transition-colors"
+            class="flex panel-table-row gap-4"
           >
             <!-- Serial Number -->
             <div class="w-12 shrink-0 text-muted-foreground tabular-nums text-[11px]">
@@ -335,8 +335,8 @@ onMounted(() => {
           <RefreshCw class="h-4 w-4 animate-spin text-primary" />
           <span>加载中...</span>
         </div>
-        <div v-else-if="!tags || tags.length === 0" class="p-8 text-center text-muted-foreground">
-          暂无标签
+        <div v-else-if="!tags || tags.length === 0" class="panel-table-empty">
+          {{ filterName || activeTab !== 'all' ? '没有匹配的标签' : '暂无标签，可通过「新建标签」添加' }}
         </div>
         <div v-else v-for="(tag, idx) in tags" :key="`small-${tag.id}`" class="p-3.5 hover:bg-muted/50 transition-colors">
           <div class="flex items-start justify-between mb-2 pb-2 border-b border-border/40">

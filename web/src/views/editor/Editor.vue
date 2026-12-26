@@ -3,8 +3,9 @@ import { isAdmin } from '@/access'
 import { ref, onMounted, computed, onUnmounted, nextTick, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import XTerminal from '@/components/XTerminal.vue'
-import { Save, Play, FilePen, TextCursorInput, Eye, X, Download, Trash2, AlertCircle, Terminal as TerminalIcon, RotateCcw, Eraser, Maximize2, Minimize2, SlidersHorizontal, WrapText } from 'lucide-vue-next'
+import { Ellipsis, Save, Play, FilePen, TextCursorInput, Eye, X, Download, Trash2, AlertCircle, Terminal as TerminalIcon, RotateCcw, Eraser, Maximize2, Minimize2, SlidersHorizontal, WrapText } from 'lucide-vue-next'
 import { api, type FileNode, type MiseLanguage } from '@/api'
 import { toast } from 'vue-sonner'
 import { PATHS } from '@/constants'
@@ -289,6 +290,18 @@ async function loadTree() {
 }
 
 async function handleSelect(node: FileNode) {
+  if (!node.isDir && node.path === selectedFile.value) return
+  if (hasChanges.value && selectedFile.value) {
+    confirmLeave.value = {
+      show: true,
+      path: selectedFile.value,
+      onConfirm: () => {
+        fileContent.value = originalContent.value
+        void handleSelect(node)
+      }
+    }
+    return
+  }
   selectedPath.value = node.path
   router.replace({ name: 'editor', query: { file: node.path } })
 
@@ -304,17 +317,6 @@ async function handleSelect(node: FileNode) {
     expandedDirs.value = new Set(expandedDirs.value)
     selectedFile.value = null
   } else {
-    if (hasChanges.value) {
-      confirmLeave.value = {
-        show: true,
-        path: node.path,
-        onConfirm: () => {
-          originalContent.value = fileContent.value // 假装保存或标记为已确认放弃
-          loadFile(node.path)
-        }
-      }
-      return
-    }
     await loadFile(node.path)
   }
 }
@@ -713,7 +715,14 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="flex-1 flex flex-col lg:flex-row h-0 lg:h-full gap-3 min-h-0 overflow-hidden">
+  <div class="flex-1 h-0 min-h-0 grid grid-cols-1 grid-rows-[auto_auto_minmax(300px,1fr)] lg:grid-cols-[18rem_minmax(0,1fr)] lg:grid-rows-[auto_minmax(300px,1fr)] gap-3">
+    <div class="panel-list-heading col-span-full mb-2">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-foreground">脚本编辑</h1>
+        <p class="text-muted-foreground text-sm mt-1">管理脚本文件，在线编辑和运行脚本。</p>
+      </div>
+    </div>
+
     <FileSidebar
       :file-tree="fileTree"
       :expanded-dirs="expandedDirs"
@@ -733,55 +742,57 @@ onUnmounted(() => {
       @upload-files="handleFilesUpload"
     />
 
-    <div class="flex-1 min-w-0 min-h-[300px] border rounded-md flex flex-col overflow-hidden">
-      <div class="flex items-center justify-between p-2 border-b gap-2">
-        <span class="text-xs font-medium truncate flex-1 min-w-0">
-          {{ selectedPath || '选择文件或文件夹进行操作' }}
+    <div class="min-w-0 min-h-0 border rounded-xl bg-card flex flex-col overflow-hidden">
+      <div class="flex flex-wrap items-center justify-between px-3 py-2 border-b bg-muted/40 gap-2">
+        <span class="text-sm font-medium truncate basis-full sm:basis-auto sm:flex-1 min-w-24">
+          {{ selectedPath || '编辑区' }}
           <span v-if="hasChanges" class="text-orange-500 ml-1">●</span>
         </span>
-        <div v-if="selectedPath" class="flex gap-1 shrink-0">
-          <Button variant="ghost" size="sm" class="h-6 text-xs gap-1 px-2" @click="dialogsRef?.openRename(selectedPath)">
-            <TextCursorInput class="h-3 w-3" /> <span class="hidden sm:inline">重命名</span>
-          </Button>
-          <Button variant="ghost" size="sm" class="h-6 text-xs gap-1 px-2 hover:bg-destructive/10 transition-colors" @click="dialogsRef?.openDelete(selectedPath)">
-            <Trash2 class="h-3 w-3" /> <span class="hidden sm:inline">删除</span>
-          </Button>
-
+        <div v-if="selectedPath" class="flex flex-wrap gap-1">
           <template v-if="selectedFile">
-            <Button variant="ghost" size="sm" class="h-6 text-xs gap-1 px-2" @click="handleDownload(selectedFile)">
-              <Download class="h-3 w-3" /> <span class="hidden sm:inline">下载</span>
-            </Button>
             <template v-if="!isBinaryFile && !isImageFile">
-              <Button v-if="!isEditMode" variant="ghost" size="sm" class="h-6 text-xs gap-1 px-2" @click="isEditMode = true">
-                <FilePen class="h-3 w-3" /> <span class="hidden sm:inline">编辑</span>
+              <Button v-if="!isEditMode" variant="ghost" size="sm" class="h-9 sm:h-8 gap-1 has-[>svg]:px-2" title="编辑" @click="isEditMode = true">
+                <FilePen class="size-[18px]" /> <span class="hidden sm:inline">编辑</span>
               </Button>
               <template v-else>
-                <Button variant="ghost" size="sm" class="h-6 text-xs gap-1 px-2" @click="isEditMode = false; fileContent = originalContent">
-                  <Eye class="h-3 w-3" /> <span class="hidden sm:inline">查看</span>
+                <Button variant="ghost" size="sm" class="h-9 sm:h-8 gap-1 has-[>svg]:px-2" title="查看" @click="isEditMode = false">
+                  <Eye class="size-[18px]" /> <span class="hidden sm:inline">查看</span>
                 </Button>
-                <Button variant="ghost" size="sm" class="h-6 text-xs gap-1 px-2" :disabled="!hasChanges" @click="saveFile">
-                  <Save class="h-3 w-3" /> <span class="hidden sm:inline">保存</span>
+                <Button size="sm" class="h-9 sm:h-8 has-[>svg]:px-2" :disabled="!hasChanges" title="保存" @click="saveFile">
+                  <Save class="size-[18px]" /> <span>保存</span>
                 </Button>
               </template>
               <Button
                 variant="ghost"
                 size="sm"
-                class="h-6 text-xs gap-1 px-2 transition-colors"
+                class="h-9 sm:h-8 gap-1 has-[>svg]:px-2 transition-colors"
                 :class="isWordWrap ? 'text-primary bg-primary/10' : 'text-muted-foreground'"
                 :title="isWordWrap ? '当前为自动折行（点击切换为保持单行左右滑动）' : '当前为单行横滑（点击切换为自动换行）'"
                 @click="toggleWordWrap"
               >
-                <WrapText class="h-3 w-3" />
+                <WrapText class="size-[18px]" />
                 <span class="hidden sm:inline">{{ isWordWrap ? '换行' : '横滑' }}</span>
               </Button>
-              <Button variant="ghost" size="sm" class="h-6 text-xs gap-1 px-2" title="配置运行环境" v-if="isAdmin" @click="openRunConfig">
-                <SlidersHorizontal class="h-3 w-3" /> <span class="hidden sm:inline">配置</span>
+              <Button variant="ghost" size="sm" class="h-9 sm:h-8 gap-1 has-[>svg]:px-2" title="配置运行环境" v-if="isAdmin" @click="openRunConfig">
+                <SlidersHorizontal class="size-[18px]" /> <span class="hidden sm:inline">配置</span>
               </Button>
-              <Button variant="ghost" size="sm" class="h-6 text-xs gap-1 px-2 text-primary hover:text-primary" v-if="isAdmin" @click="runScript">
-                <Play class="h-3 w-3 fill-primary" /> <span class="hidden sm:inline font-medium">运行</span>
+              <Button variant="ghost" size="sm" class="h-9 sm:h-8 gap-1 has-[>svg]:px-2 text-primary hover:text-primary" v-if="isAdmin" title="运行" @click="runScript">
+                <Play class="size-[18px] fill-primary" /> <span class="hidden sm:inline font-medium">运行</span>
               </Button>
             </template>
           </template>
+          <DropdownMenu>
+            <DropdownMenuTrigger as-child>
+              <Button variant="ghost" size="icon-sm" title="文件操作" aria-label="文件操作">
+                <Ellipsis class="size-[18px]" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem @select="dialogsRef?.openRename(selectedPath)"><TextCursorInput />重命名</DropdownMenuItem>
+              <DropdownMenuItem v-if="selectedFile" @select="handleDownload(selectedFile)"><Download />下载</DropdownMenuItem>
+              <DropdownMenuItem class="text-destructive" @select="dialogsRef?.openDelete(selectedPath)"><Trash2 />删除</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
       <div
@@ -823,9 +834,10 @@ onUnmounted(() => {
             @mount="handleEditorMount"
           />
         </template>
-        <div v-else class="flex-1 min-h-0 flex items-center justify-center text-muted-foreground text-sm">
-          <span class="lg:hidden">从上方选择文件开始编辑</span>
-          <span class="hidden lg:inline">从左侧选择文件开始编辑</span>
+        <div v-else class="flex-1 min-h-0 flex flex-col gap-3 items-center justify-center text-muted-foreground text-sm">
+          <FilePen class="size-7 opacity-50" />
+          <span>选择已有文件，或创建一个脚本</span>
+          <Button size="sm" variant="outline" class="text-foreground" @click="dialogsRef?.openCreate('')">新建文件</Button>
         </div>
 
         <!-- VSCode 风格底部 Terminal 控制面板：用高度过渡代替位移，面板高度变化时 flex-1 的编辑器会逐帧同步收缩/恢复，
@@ -843,8 +855,8 @@ onUnmounted(() => {
           >
             <div class="flex items-center justify-between px-3 py-1.5 bg-[#252526] border-b border-[#333] select-none shrink-0 gap-2">
               <div class="flex items-center gap-1.5 text-xs text-gray-300 min-w-0 flex-1 overflow-hidden">
-                <TerminalIcon class="h-3.5 w-3.5 text-primary shrink-0" />
-                <span class="font-medium tracking-wide uppercase text-[11px] text-gray-400 hidden md:inline shrink-0">Terminal</span>
+                <TerminalIcon class="size-[18px] text-primary shrink-0" />
+                <span class="font-medium tracking-wide uppercase text-[11px] text-gray-400 hidden md:inline shrink-0">控制台</span>
                 <span class="text-gray-600 hidden md:inline shrink-0">|</span>
                 <span class="text-gray-300 font-mono text-[11px] truncate flex-1 min-w-0" :title="selectedFile || undefined">
                   {{ selectedFile ? selectedFile.split('/').pop() : '执行面板' }}
@@ -857,25 +869,25 @@ onUnmounted(() => {
                 </span>
               </div>
               <div class="flex items-center gap-0.5 sm:gap-1 shrink-0">
-                <Button variant="ghost" size="icon" class="h-6 w-6 text-gray-400 hover:text-white hover:bg-[#333] rounded shrink-0" title="配置运行环境" v-if="isAdmin" @click="openRunConfig">
-                  <SlidersHorizontal class="h-3.5 w-3.5" />
+                <Button variant="ghost" size="icon-sm" class="text-gray-400 hover:text-white hover:bg-[#333] rounded shrink-0" title="配置运行环境" v-if="isAdmin" @click="openRunConfig">
+                  <SlidersHorizontal class="size-[18px]" />
                 </Button>
-                <Button variant="ghost" size="icon" class="h-6 w-6 text-gray-400 hover:text-white hover:bg-[#333] rounded shrink-0" title="重新运行" @click="restartTerminalExecution">
-                  <RotateCcw class="h-3.5 w-3.5" />
+                <Button variant="ghost" size="icon-sm" class="text-gray-400 hover:text-white hover:bg-[#333] rounded shrink-0" title="重新运行" @click="restartTerminalExecution">
+                  <RotateCcw class="size-[18px]" />
                 </Button>
-                <Button variant="ghost" size="icon" class="h-6 w-6 text-gray-400 hover:text-white hover:bg-[#333] rounded shrink-0" title="清空控制台" @click="terminalRef?.clear()">
-                  <Eraser class="h-3.5 w-3.5" />
+                <Button variant="ghost" size="icon-sm" class="text-gray-400 hover:text-white hover:bg-[#333] rounded shrink-0" title="清空控制台" @click="terminalRef?.clear()">
+                  <Eraser class="size-[18px]" />
                 </Button>
-                <Button variant="ghost" size="icon" class="h-6 w-6 text-gray-400 hover:text-white hover:bg-[#333] rounded shrink-0" :title="isTerminalMaximized ? '还原高度' : '最大化控制台'" @click="isTerminalMaximized = !isTerminalMaximized">
-                  <Minimize2 v-if="isTerminalMaximized" class="h-3.5 w-3.5" />
-                  <Maximize2 v-else class="h-3.5 w-3.5" />
+                <Button variant="ghost" size="icon-sm" class="text-gray-400 hover:text-white hover:bg-[#333] rounded shrink-0" :title="isTerminalMaximized ? '还原高度' : '最大化控制台'" @click="isTerminalMaximized = !isTerminalMaximized">
+                  <Minimize2 v-if="isTerminalMaximized" class="size-[18px]" />
+                  <Maximize2 v-else class="size-[18px]" />
                 </Button>
-                <Button variant="ghost" size="icon" class="h-6 w-6 text-gray-400 hover:text-white hover:bg-[#333] rounded shrink-0" title="关闭控制台" @click="closeTerminalPanel">
-                  <X class="h-3.5 w-3.5" />
+                <Button variant="ghost" size="icon-sm" class="text-gray-400 hover:text-white hover:bg-[#333] rounded shrink-0" title="关闭控制台" @click="closeTerminalPanel">
+                  <X class="size-[18px]" />
                 </Button>
               </div>
             </div>
-            <div class="flex-1 overflow-hidden p-1">
+            <div class="flex-1 overflow-hidden px-3 py-2">
               <XTerminal
                 ref="terminalRef"
                 :font-size="isSmallScreen ? 12 : 13"

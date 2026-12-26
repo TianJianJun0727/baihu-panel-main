@@ -24,12 +24,6 @@ import { TASK_TYPE, TASK_STATUS } from '@/constants'
 import { generateBaihuCommand } from '@/utils/repo-parser'
 import { decompressFromBase64 } from '@/utils/decompress'
 
-export interface TaskView {
-  name: string
-  query: Record<string, any>
-  isDefault?: boolean
-}
-
 const router = useRouter()
 const route = useRoute()
 
@@ -68,8 +62,6 @@ const filterSourceId = ref('')
 const filterEnabled = ref<string | undefined>(undefined)
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 
-// 自定义视图列表
-const taskViews = ref<TaskView[]>([])
 
 // 弹窗状态
 const showTaskDialog = ref(false)
@@ -435,93 +427,6 @@ async function handleTaskDepInstall(task: Task) {
   }
 }
 
-// 视图管理
-async function loadViewsFromSettings() {
-  try {
-    const res = await api.settings.getSection('task_qviews')
-    const val = res['task_views']
-    if (val) {
-      taskViews.value = JSON.parse(val)
-      if (!route.query.keyword && !route.query.name && !route.query.tag && !route.query.type && route.query.enabled === undefined) {
-        const defaultView = taskViews.value.find((v: any) => v.isDefault)
-        if (defaultView) {
-          applyViewWithoutSearch(defaultView)
-        }
-      }
-    }
-  } catch (e) {
-    console.error('Failed to load views', e)
-  }
-}
-
-async function saveView(name: string) {
-  const newView = {
-    name,
-    query: {
-      name: filterName.value,
-      tags: filterTags.value,
-      type: filterType.value,
-      sort_by: sortBy.value,
-      order: order.value
-    },
-    isDefault: false
-  }
-  const updatedViews = [...taskViews.value, newView]
-  try {
-    await api.settings.setSection('task_qviews', {
-      'task_views': JSON.stringify(updatedViews)
-    })
-    taskViews.value = updatedViews
-    toast.success('视图已保存')
-  } catch (e) {
-    toast.error('保存失败')
-  }
-}
-
-async function deleteView(index: number) {
-  const updatedViews = taskViews.value.filter((_: any, i: number) => i !== index)
-  try {
-    await api.settings.setSection('task_qviews', {
-      'task_views': JSON.stringify(updatedViews)
-    })
-    taskViews.value = updatedViews
-    toast.success('视图已删除')
-  } catch (e) {
-    toast.error('删除失败')
-  }
-}
-
-async function toggleDefaultView(index: number) {
-  if (!taskViews.value[index]) return
-  const isCurrentlyDefault = !!taskViews.value[index]?.isDefault
-  const updatedViews = taskViews.value.map((v, i) => ({
-    ...v,
-    isDefault: i === index ? !isCurrentlyDefault : false
-  }))
-  try {
-    await api.settings.setSection('task_qviews', {
-      'task_views': JSON.stringify(updatedViews)
-    })
-    taskViews.value = updatedViews
-    toast.success(!isCurrentlyDefault ? '已设为默认视图' : '已取消默认视图')
-  } catch (e) {
-    toast.error('设置失败')
-  }
-}
-
-function applyViewWithoutSearch(view: any) {
-  filterName.value = view.query.name || ''
-  filterTags.value = view.query.tags || ''
-  filterType.value = view.query.type || 'all'
-  sortBy.value = view.query.sort_by || 'created_at'
-  order.value = view.query.order || 'desc'
-}
-
-function applyView(view: any) {
-  applyViewWithoutSearch(view)
-  handleSearch()
-}
-
 // 日志模块
 function cleanupLogSocket() {
   if (logSource) { logSource.close(); logSource = null }
@@ -697,7 +602,7 @@ async function handleStopTask() {
   }
 }
 
-onMounted(async () => {
+onMounted(() => {
   const keywordParam = route.query.keyword || route.query.name
   if (keywordParam) filterName.value = String(keywordParam)
   const typeParam = route.query.type
@@ -709,7 +614,6 @@ onMounted(async () => {
   const enabledParam = route.query.enabled
   if (enabledParam !== undefined) filterEnabled.value = String(enabledParam)
 
-  await loadViewsFromSettings()
   loadTasks()
 })
 
@@ -750,23 +654,18 @@ watch(() => route.query.type, (newVal: any) => {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="space-y-5">
     <!-- 顶部工具栏与过滤器子组件 -->
     <TaskHeader
       v-model:filter-name="filterName"
       v-model:filter-tags="filterTags"
       v-model:filter-type="filterType"
-      :task-views="taskViews"
       :loading="loading"
       @search="handleSearch"
       @type-change="handleTypeChange"
       @refresh="loadTasks"
       @open-create-task="openCreate"
       @open-create-repo="openCreateRepo"
-      @apply-view="applyView"
-      @toggle-default-view="toggleDefaultView"
-      @delete-view="deleteView"
-      @save-view="saveView"
     />
 
     <!-- 列表主体容器 -->
@@ -806,6 +705,16 @@ watch(() => route.query.type, (newVal: any) => {
           @update:page="handlePageChange"
           @update:page-size="handlePageSizeChange"
         />
+      </template>
+      <template #empty>
+        <span v-if="loading">正在加载任务…</span>
+        <span v-else-if="filterName || filterTags || filterEnabled !== undefined">没有匹配的任务</span>
+        <div v-else class="space-y-3">
+          <p>{{ filterType === TASK_TYPE.REPO ? '还没有脚本订阅' : '还没有脚本任务' }}</p>
+          <button class="text-foreground font-medium hover:underline" @click="filterType === TASK_TYPE.REPO ? openCreateRepo() : openCreate()">
+            {{ filterType === TASK_TYPE.REPO ? '新建订阅' : '新建脚本任务' }}
+          </button>
+        </div>
       </template>
     </TaskList>
 

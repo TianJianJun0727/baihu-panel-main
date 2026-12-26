@@ -27,7 +27,6 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-    (e: 'sync'): void
     (e: 'refresh'): void
     (e: 'uninstall', lang: MiseLanguage): void
     (e: 'verify', lang: MiseLanguage): void
@@ -55,15 +54,8 @@ const filteredLanguages = computed(() => {
                     class="h-9 pl-9 text-sm bg-muted/20 border-border/40 focus:bg-background transition-all" />
             </div>
             <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                <Button variant="outline" class="h-8 sm:h-9 px-2 sm:px-3 text-xs sm:text-sm shadow-sm"
-                    @click="emit('sync')" :disabled="syncing || loading">
-                    <RefreshCw class="h-3.5 w-3.5 sm:mr-2" :class="{ 'animate-spin': syncing }" />
-                    <span class="hidden sm:inline">更新环境</span>
-                    <span class="sm:hidden">同步</span>
-                </Button>
-                <Button variant="outline" size="icon" class="h-8 w-8 sm:h-9 sm:w-9 shrink-0 shadow-sm"
-                    @click="emit('refresh')" :disabled="loading">
-                    <RefreshCw class="h-3.5 w-3.5 sm:h-4 sm:w-4" :class="{ 'animate-spin': loading }" />
+                <Button variant="outline" size="sm" class="h-9" aria-label="刷新运行环境" @click="emit('refresh')" :disabled="loading || syncing">
+                    <RefreshCw :class="{ 'animate-spin': loading || syncing }" />刷新
                 </Button>
             </div>
         </div>
@@ -79,15 +71,9 @@ const filteredLanguages = computed(() => {
                 {{ searchQuery ? '未找到匹配的语言' : '未发现已安装的语言' }}
             </div>
             <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
-                <div v-for="(lang, index) in filteredLanguages" :key="lang.plugin + lang.version"
+                <div v-for="lang in filteredLanguages" :key="lang.plugin + lang.version"
                     class="relative group/item flex flex-col p-3.5 sm:p-4 rounded-xl border bg-card/40 hover:bg-accent/40 hover:border-primary/40 transition-all duration-200 shadow-sm overflow-hidden">
                     
-                    <!-- 装饰性背景序号 -->
-                    <div
-                        class="absolute right-3 top-2 text-5xl font-bold text-primary/5 select-none transition-colors group-hover/item:text-primary/20 pointer-events-none">
-                        {{ index + 1 }}
-                    </div>
-
                     <!-- 顶部：图标、名称与版本 -->
                     <div class="flex items-start justify-between gap-3 relative z-10">
                         <div class="flex items-center gap-3 overflow-hidden">
@@ -107,7 +93,7 @@ const filteredLanguages = computed(() => {
                                 <div class="flex items-center gap-2">
                                     <span class="font-bold capitalize truncate text-sm sm:text-base text-foreground">{{ lang.plugin === 'node' ? 'Node.js' : lang.plugin }}</span>
                                     <Badge v-if="lang.isGlobal" variant="secondary"
-                                        class="bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20 text-[10px] h-4.5 px-1.5 font-medium shrink-0">
+                                        class="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-none text-xs px-1.5 py-0.5 shrink-0">
                                         默认
                                     </Badge>
                                 </div>
@@ -122,7 +108,7 @@ const filteredLanguages = computed(() => {
                     <div class="mt-3 px-1">
                         <div class="text-[11px] text-muted-foreground cursor-help hover:text-primary transition-colors flex items-center bg-muted/30 rounded-md py-1.5 px-2 group/path" @click="emit('view-detail', lang)">
                             <TerminalIcon class="h-3 w-3 mr-1.5 shrink-0 opacity-50" />
-                            <span class="font-mono truncate select-all">{{ lang.source }}</span>
+                            <span class="font-mono truncate select-all" :title="lang.install_path">{{ lang.install_path || lang.source }}</span>
                         </div>
                     </div>
 
@@ -130,17 +116,17 @@ const filteredLanguages = computed(() => {
                     <div class="mt-4 flex items-center gap-1.5 sm:gap-2">
                         <Button variant="outline" size="sm"
                             :disabled="!SUPPORTED_DEPS_LANGS.includes(lang.plugin)"
-                            class="h-8 px-0 text-[11px] font-semibold flex-1 bg-background/50 disabled:opacity-40 disabled:cursor-not-allowed"
+                            class="h-8 px-0 text-xs font-medium flex-1 bg-background/50 disabled:opacity-40 disabled:cursor-not-allowed"
                             @click="router.push(`/dependencies?language=${lang.plugin}&version=${lang.version}`)">
-                            依赖管理
+                            管理依赖
                         </Button>
                         <Button variant="outline" size="sm"
-                            class="h-8 px-0 text-[11px] font-semibold flex-1 bg-background/50"
+                            class="h-8 px-0 text-xs font-medium flex-1 bg-background/50"
                             @click="emit('verify', lang)">
-                            运行验证
+                            验证
                         </Button>
                         <Button variant="outline" size="sm"
-                            :class="cn('h-8 px-0 text-[11px] font-semibold flex-1 bg-background/50', 
+                            :class="cn('h-8 px-0 text-xs font-medium flex-1 bg-background/50',
                                 lang.isGlobal ? 'text-amber-600 border-amber-500/30 bg-amber-500/5 dark:bg-amber-500/10' : '')"
                             @click="emit('toggle-default', lang)">
                             {{ lang.isGlobal ? '取消默认' : '设为默认' }}

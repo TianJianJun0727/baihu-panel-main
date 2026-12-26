@@ -26,9 +26,9 @@ onMounted(load)
     <form class="flex gap-2" @submit.prevent="load()">
       <Input v-model="name" class="max-w-sm" placeholder="搜索任务名称" /><Button type="submit" variant="outline">查询</Button>
     </form>
-    <div class="divide-y border rounded-xl bg-card">
-      <p v-if="!rows.length" class="p-6 text-sm text-muted-foreground">暂无任务</p>
-      <div v-for="task in rows" :key="task.id" class="flex items-center gap-3 p-4 text-sm">
+    <div class="panel-table divide-y">
+      <p v-if="!rows.length" class="panel-table-empty">暂无任务</p>
+      <div v-for="task in rows" :key="task.id" class="flex panel-table-row gap-3">
         <div class="flex-1 min-w-0">
           <div class="font-medium truncate">{{ task.name }}</div>
           <p class="text-muted-foreground text-xs mt-1">{{ task.trigger_type === 'webhook' ? 'Webhook · 延迟 ' + (task.webhook_delay || 0) + ' 秒' : task.trigger_type === 'baihu_startup' ? '服务启动' : task.schedule || '手动执行' }}</p>
@@ -37,7 +37,7 @@ onMounted(load)
         <span :class="task.enabled ? 'text-emerald-600' : 'text-muted-foreground'">{{ task.enabled ? '已启用' : '已禁用' }}</span>
         <RouterLink class="text-primary hover:underline" :to="{path:'/history',query:{task_id:task.id}}">执行日志</RouterLink>
       </div>
+      <Pagination :total="total" :page="page" :page-size="20" :show-size-changer="false" @update:page="load" />
     </div>
-    <Pagination :total="total" :page="page" :page-size="20" :show-size-changer="false" @update:page="load" />
   </div>
 </template>

@@ -216,51 +216,51 @@ function handleFilesUpload(e: Event) {
 </script>
 
 <template>
-  <div class="w-full lg:w-56 h-48 lg:h-auto flex-shrink-0 border rounded-md flex flex-col">
-    <div class="flex items-center justify-between p-2 border-b">
-      <span class="text-xs font-medium">脚本文件</span>
+  <div class="w-full min-h-0 h-52 lg:h-auto overflow-hidden border rounded-xl bg-card flex flex-col">
+    <div class="flex items-center justify-between px-3 py-2 border-b bg-muted/40">
+      <span class="text-sm font-medium">脚本文件</span>
       <div class="flex gap-1">
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
-            <Button variant="ghost" size="icon" class="h-6 w-6" title="排序">
-              <ArrowDownAZ class="h-3 w-3" v-if="sortMethod === 'name_asc'" />
-              <ArrowUpZA class="h-3 w-3" v-else-if="sortMethod === 'name_desc'" />
-              <Clock class="h-3 w-3" v-else-if="sortMethod === 'time_desc'" />
-              <Clock class="h-3 w-3 rotate-180" v-else />
+            <Button variant="ghost" size="icon-sm" title="排序">
+              <ArrowDownAZ class="size-[18px]" v-if="sortMethod === 'name_asc'" />
+              <ArrowUpZA class="size-[18px]" v-else-if="sortMethod === 'name_desc'" />
+              <Clock class="size-[18px]" v-else-if="sortMethod === 'time_desc'" />
+              <Clock class="size-[18px] rotate-180" v-else />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" class="w-auto min-w-[8rem]">
             <DropdownMenuRadioGroup :model-value="sortMethod" @update:model-value="v => emit('update:sortMethod', v as any)">
               <DropdownMenuRadioItem value="name_asc" class="text-xs">
-                <ArrowDownAZ class="h-3.5 w-3.5 mr-2" />
+                <ArrowDownAZ class="size-4 mr-2" />
                 名称 (A-Z)
               </DropdownMenuRadioItem>
               <DropdownMenuRadioItem value="name_desc" class="text-xs">
-                <ArrowUpZA class="h-3.5 w-3.5 mr-2" />
+                <ArrowUpZA class="size-4 mr-2" />
                 名称 (Z-A)
               </DropdownMenuRadioItem>
               <DropdownMenuRadioItem value="time_desc" class="text-xs">
-                <Clock class="h-3.5 w-3.5 mr-2" />
+                <Clock class="size-4 mr-2" />
                 修改时间 (最新)
               </DropdownMenuRadioItem>
               <DropdownMenuRadioItem value="time_asc" class="text-xs">
-                <Clock class="h-3.5 w-3.5 mr-2 rotate-180" />
+                <Clock class="size-4 mr-2 rotate-180" />
                 修改时间 (最旧)
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-        <Button variant="ghost" size="icon" class="h-6 w-6" @click="emit('refresh')" :disabled="isRefreshing" title="刷新">
-          <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': isRefreshing }" />
+        <Button variant="ghost" size="icon-sm" @click="emit('refresh')" :disabled="isRefreshing" title="刷新">
+          <RefreshCw class="size-[18px]" :class="{ 'animate-spin': isRefreshing }" />
         </Button>
-        <Button variant="ghost" size="icon" class="h-6 w-6" @click="triggerFilesUpload(currentTargetDir)" :title="currentTargetDir ? `上传文件到: ${currentTargetDir}` : '上传文件到根目录'">
-          <FileUp class="h-3 w-3" />
+        <Button variant="ghost" size="icon-sm" @click="triggerFilesUpload(currentTargetDir)" :title="currentTargetDir ? `上传文件到: ${currentTargetDir}` : '上传文件到根目录'">
+          <FileUp class="size-[18px]" />
         </Button>
-        <Button variant="ghost" size="icon" class="h-6 w-6" @click="triggerArchiveUpload(currentTargetDir)" :title="currentTargetDir ? `导入压缩包到: ${currentTargetDir}` : '导入压缩包到根目录'">
-          <FileArchive class="h-3 w-3" />
+        <Button variant="ghost" size="icon-sm" @click="triggerArchiveUpload(currentTargetDir)" :title="currentTargetDir ? `导入压缩包到: ${currentTargetDir}` : '导入压缩包到根目录'">
+          <FileArchive class="size-[18px]" />
         </Button>
-        <Button variant="ghost" size="icon" class="h-6 w-6" @click="emit('create', currentTargetDir)" :title="currentTargetDir ? `在 ${currentTargetDir} 中新建` : '在根目录新建'">
-          <Plus class="h-3 w-3" />
+        <Button variant="ghost" size="icon-sm" @click="emit('create', currentTargetDir)" :title="currentTargetDir ? `在 ${currentTargetDir} 中新建` : '在根目录新建'">
+          <Plus class="size-[18px]" />
         </Button>
       </div>
       <input ref="archiveInputRef" type="file" accept=".zip,.tar,.gz,.tgz" class="hidden" @change="handleArchiveUpload" />
@@ -270,18 +270,18 @@ function handleFilesUpload(e: Event) {
     <div class="px-2 py-1.5 border-b bg-muted/5">
       <div class="relative flex items-center gap-1">
         <div class="relative flex-1 flex items-center">
-          <Search class="absolute left-2.5 h-3 w-3 text-muted-foreground/50" />
+          <Search class="absolute left-2.5 size-[18px] text-muted-foreground/50" />
           <Input
             v-model="tempSearchQuery"
-            placeholder="搜索全盘文件..."
-            class="h-7 pl-7 pr-6 w-full text-[11px] bg-background/50 border-muted-foreground/15 rounded-md focus-visible:ring-1 focus-visible:ring-ring/30"
+            placeholder="搜索脚本文件"
+            class="h-9 pl-9 pr-8 w-full text-sm bg-background/50 border-muted-foreground/15 rounded-md focus-visible:ring-1 focus-visible:ring-ring/30"
           />
           <button
             v-if="tempSearchQuery"
-            class="absolute right-2 text-muted-foreground/60 hover:text-foreground transition-colors focus:outline-none"
-            @click="clearSearch"
+            class="absolute right-0 grid size-8 place-items-center text-muted-foreground hover:text-foreground transition-colors focus:outline-none"
+            aria-label="清空搜索" @click="clearSearch"
           >
-            <X class="w-3 h-3" />
+            <X class="size-4" />
           </button>
         </div>
 
@@ -291,10 +291,10 @@ function handleFilesUpload(e: Event) {
             <Button
               variant="ghost"
               size="icon"
-              class="h-7 w-7 text-muted-foreground hover:text-foreground shrink-0"
+              class="size-8 text-muted-foreground hover:text-foreground shrink-0"
               title="搜索配置"
             >
-              <SlidersHorizontal class="w-3.5 h-3.5" />
+              <SlidersHorizontal class="size-[18px]" />
             </Button>
           </PopoverTrigger>
           <PopoverContent class="w-60 p-3 shadow-lg rounded-xl text-xs" align="end">
@@ -358,10 +358,10 @@ function handleFilesUpload(e: Event) {
             class="flex items-center gap-2 py-1 px-2 rounded cursor-pointer text-xs hover:bg-muted group transition-colors"
             :class="selectedPath === item.path && 'bg-accent text-accent-foreground font-medium'"
           >
-            <Folder v-if="item.isDir" class="h-3.5 w-3.5 text-yellow-500 shrink-0" />
-            <File v-else class="h-3.5 w-3.5 text-blue-500 shrink-0" />
+            <Folder v-if="item.isDir" class="size-4 text-yellow-500 shrink-0" />
+            <File v-else class="size-4 text-blue-500 shrink-0" />
             <div class="flex-1 min-w-0">
-              <div class="truncate text-xs text-foreground font-medium leading-tight">{{ item.name }}</div>
+              <div class="truncate text-sm text-foreground font-medium leading-tight">{{ item.name }}</div>
               <div class="truncate text-[10px] text-muted-foreground/70 leading-tight mt-0.5">{{ item.path }}</div>
             </div>
           </div>

@@ -659,3 +659,29 @@ input[type="time"]:hover::-webkit-calendar-picker-indicator {
   outline: none !important;
   box-shadow: none !important;
 }
+@layer components {
+  .panel-table {
+    @apply overflow-hidden rounded-xl border border-border bg-card text-sm;
+  }
+
+  .panel-table-head {
+    @apply min-h-10 items-center border-b border-border bg-muted/40 px-4 text-xs font-medium text-muted-foreground;
+  }
+
+  .panel-table .divide-y > :not(:last-child),
+  .panel-table.divide-y > :not(:last-child) {
+    border-bottom-color: var(--border);
+  }
+
+  .panel-table-row {
+    @apply min-h-12 items-center px-4 py-2 text-sm transition-colors hover:bg-muted/30;
+  }
+
+  .panel-table-empty {
+    @apply flex min-h-36 flex-col items-center justify-center gap-2 px-4 py-8 text-center text-sm text-muted-foreground;
+  }
+
+  .panel-list-heading {
+    @apply flex flex-col justify-between gap-4 xl:flex-row xl:items-center;
+  }
+}

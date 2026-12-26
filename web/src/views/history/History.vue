@@ -426,16 +426,16 @@ watch(() => route.query, (newQuery) => {
 </script>
 
 <template>
-  <div class="space-y-6 w-full">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  <div class="space-y-5 w-full">
+    <div class="panel-list-heading">
       <div>
         <h2 class="text-xl sm:text-2xl font-bold tracking-tight">执行日志</h2>
         <p class="text-muted-foreground text-sm">查看任务执行记录和日志</p>
       </div>
-      <div class="flex items-center gap-2 w-full sm:w-auto">
-        <div class="relative flex-1 sm:flex-none">
+      <div class="flex flex-wrap items-center gap-2 w-full xl:w-auto">
+        <div class="relative w-full sm:w-auto sm:flex-1 xl:flex-none">
           <Search class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input v-model="filterKeyword" placeholder="搜索任务..." class="h-9 pl-9 w-full sm:w-40 md:w-56 text-sm"
+          <Input v-model="filterKeyword" placeholder="搜索任务..." class="h-9 pl-9 w-full xl:w-56 text-sm"
             @input="handleSearch" />
         </div>
         <div class="relative flex-1 sm:flex-none">
@@ -469,7 +469,7 @@ watch(() => route.query, (newQuery) => {
         </Button>
         <Button v-if="isAdmin" variant="outline"
           class="h-9 px-4 shrink-0 text-sm text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/20"
-          @click="showClearDialog = true">
+          title="清空日志" @click="showClearDialog = true">
           <Trash2 class="h-4 w-4 sm:mr-2" /> <span class="hidden sm:inline" style="padding-left: 2px;">清空日志</span>
         </Button>
       </div>
@@ -477,11 +477,11 @@ watch(() => route.query, (newQuery) => {
 
     <div class="flex flex-col lg:flex-row gap-4 lg:items-start w-full">
       <!-- 日志列表 -->
-      <div class="w-full flex-1 min-w-0 rounded-lg border bg-card overflow-hidden"
+      <div class="w-full flex-1 min-w-0 panel-table"
         :class="selectedLog ? 'hidden lg:block' : 'block'">
         <!-- 小屏表头 -->
         <div
-          class="flex sm:hidden items-center gap-1.5 px-3 h-[28px] border-b bg-muted/20 text-xs text-muted-foreground font-medium">
+          class="flex sm:hidden panel-table-head gap-1.5 px-3">
           <span class="w-2 shrink-0" />
           <span class="w-10 shrink-0">序号</span>
           <span class="w-8 shrink-0 text-center whitespace-nowrap">类型</span>
@@ -491,7 +491,7 @@ watch(() => route.query, (newQuery) => {
         </div>
         <!-- 大屏表头 -->
         <div
-          class="hidden sm:flex items-center gap-2 px-4 h-[28px] border-b bg-muted/20 text-xs text-muted-foreground font-medium">
+          class="hidden sm:flex panel-table-head gap-2">
           <span class="w-2 shrink-0" />
           <span class="w-16 shrink-0">序号</span>
           <span class="w-10 shrink-0 text-center">类型</span>
@@ -503,8 +503,8 @@ watch(() => route.query, (newQuery) => {
         </div>
         <!-- 列表 -->
         <div class="divide-y text-sm">
-          <div v-if="!logs || logs.length === 0" class="text-sm text-muted-foreground text-center py-8">
-            暂无日志
+          <div v-if="!logs || logs.length === 0" class="panel-table-empty">
+            {{ filterKeyword || filterTaskId || filterDate || filterStatus ? '没有匹配的执行记录' : '任务运行后，执行记录将显示在这里' }}
           </div>
           <div v-for="(log, index) in logs" :key="log.id" :class="[
             'cursor-pointer hover:bg-muted/30 transition-colors group',
@@ -530,7 +530,7 @@ watch(() => route.query, (newQuery) => {
               </span>
             </div>
             <!-- 大屏行 -->
-            <div class="hidden sm:flex items-center gap-2 px-4 py-2">
+            <div class="hidden sm:flex panel-table-row gap-2">
               <StatusDot :state="log.status" />
               <span class="w-16 shrink-0 text-muted-foreground text-[11px] tabular-nums">#{{ total - (currentPage - 1) * pageSize - index }}</span>
               <span class="w-10 shrink-0 flex justify-center" :title="getTaskTypeTitle(log.task_type || 'task')">

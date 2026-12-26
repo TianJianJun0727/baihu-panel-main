@@ -146,9 +146,9 @@ function onDialogClose(open: boolean) {
             </template>
         </BaihuDialog>
 
-        <div class="rounded-lg border bg-card overflow-hidden">
+        <div class="panel-table">
             <!-- ========== 1. 大屏表头 (Large >= 1024px) ========== -->
-            <div class="hidden lg:flex items-center gap-4 px-4 py-2 border-b bg-muted/20 text-sm text-muted-foreground font-medium">
+            <div class="hidden lg:flex panel-table-head gap-4">
                 <span class="w-16 shrink-0 pl-1">序号</span>
                 <span class="w-56 shrink-0 px-2 pl-8">事件信息</span>
                 <span class="flex-1 min-w-0 px-2">详情内容</span>
@@ -156,7 +156,7 @@ function onDialogClose(open: boolean) {
             </div>
 
             <!-- ========== 2. 中屏表头 (Medium 640px - 1024px) ========== -->
-            <div class="hidden sm:flex lg:hidden items-center gap-4 px-4 py-2 border-b bg-muted/20 text-sm text-muted-foreground font-medium">
+            <div class="hidden sm:flex lg:hidden panel-table-head gap-4">
                 <span class="w-60 shrink-0">事件信息</span>
                 <span class="flex-1 min-w-0">详情内容</span>
                 <span class="w-40 shrink-0 text-right">发生时间</span>
@@ -164,7 +164,7 @@ function onDialogClose(open: boolean) {
 
             <!-- 列表内容 -->
             <div class="divide-y">
-                <div v-if="!logs || (logs.length === 0 && !loading)" class="text-sm text-muted-foreground text-center py-8">
+                <div v-if="!logs || (logs.length === 0 && !loading)" class="panel-table-empty">
                     暂无调度日志
                 </div>
 
@@ -209,7 +209,7 @@ function onDialogClose(open: boolean) {
 
                 <!-- ========== 2. 中屏布局 (Medium 640px - 1024px) ========== -->
                 <div v-for="log in logs" :key="`medium-${log.id}`"
-                    class="hidden sm:flex lg:hidden items-center gap-4 px-4 py-2.5 hover:bg-muted/50 transition-colors cursor-pointer group"
+                    class="hidden sm:flex lg:hidden panel-table-row gap-4 cursor-pointer group"
                     :class="[selectedLogId === log.id && 'bg-accent/50']" @click="showDetail(log)">
                     <div class="w-60 shrink-0 flex items-center gap-3 min-w-0 font-medium text-sm">
                         <component :is="getLevelIcon(log.level)" :class="['h-3.5 w-3.5 shrink-0 opacity-80',
@@ -228,7 +228,7 @@ function onDialogClose(open: boolean) {
                 </div>
 
                 <div v-for="(log, index) in logs" :key="`large-${log.id}`"
-                    class="hidden lg:flex items-center gap-4 px-4 py-2 hover:bg-muted/50 transition-colors cursor-pointer group"
+                    class="hidden lg:flex panel-table-row gap-4 cursor-pointer group"
                     :class="[selectedLogId === log.id && 'bg-accent/50']" @click="showDetail(log)">
                     <span class="w-16 shrink-0 text-muted-foreground text-[11px] tabular-nums pl-1">#{{ total - (currentPage - 1) * pageSize - index }}</span>
                     <div class="w-56 shrink-0 flex items-center gap-3 min-w-0 text-[13px]">

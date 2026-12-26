@@ -51,17 +51,17 @@ function handleSizeChange(val: any) {
 </script>
 
 <template>
-  <div class="flex items-center justify-between px-3 py-1.5 border-t border-border/40 text-xs text-muted-foreground select-none min-h-[34px]">
+  <div class="flex items-center justify-between px-3 sm:px-4 py-2 border-t text-xs text-muted-foreground select-none min-h-12">
     <!-- 左侧信息与条数选择器 -->
     <div class="flex items-center gap-2">
-      <span class="tabular-nums whitespace-nowrap text-[11px] text-muted-foreground font-['Inter',sans-serif]">
+      <span class="tabular-nums whitespace-nowrap text-xs text-muted-foreground font-['Inter',sans-serif]">
         共 <strong class="text-foreground font-semibold font-['Inter',sans-serif]">{{ total }}</strong> 条
       </span>
 
       <!-- 快捷每页条数切换 -->
       <div v-if="showSizeChanger" class="flex items-center">
         <Select :model-value="String(currentPageSize)" @update:model-value="handleSizeChange">
-          <SelectTrigger class="!h-[22px] !min-h-0 !py-0 !px-1.5 !text-[11px] !gap-1 bg-muted/20 hover:bg-muted/50 border border-border/40 hover:border-border/70 rounded shadow-none text-muted-foreground hover:text-foreground transition-colors [&_svg]:!size-3 [&_svg]:!opacity-40 hover:[&_svg]:!opacity-80 font-['Inter',sans-serif]">
+          <SelectTrigger class="!h-7 !min-h-0 !py-0 !px-1.5 !text-xs !gap-1 bg-muted/20 hover:bg-muted/50 border border-border/40 hover:border-border/70 rounded shadow-none text-muted-foreground hover:text-foreground transition-colors [&_svg]:!size-3 [&_svg]:!opacity-40 hover:[&_svg]:!opacity-80 font-['Inter',sans-serif]">
             <SelectValue :placeholder="`${currentPageSize} 条/页`" />
           </SelectTrigger>
           <SelectContent align="start" class="min-w-[78px] p-0.5 text-xs shadow-md border-border/50">
@@ -69,7 +69,7 @@ function handleSizeChange(val: any) {
               v-for="opt in pageSizeOptions"
               :key="opt"
               :value="String(opt)"
-              class="text-[11px] py-1 pl-2 pr-5 cursor-pointer rounded-xs font-['Inter',sans-serif]"
+              class="text-xs py-1 pl-2 pr-5 cursor-pointer rounded-xs font-['Inter',sans-serif]"
             >
               {{ opt }} 条/页
             </SelectItem>
@@ -83,25 +83,25 @@ function handleSizeChange(val: any) {
       <Button
         variant="ghost"
         size="icon"
-        class="h-[22px] w-[22px] rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-25"
+        class="size-8 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-25"
         :disabled="page <= 1"
         title="上一页"
         @click="prevPage"
       >
-        <ChevronLeft class="h-3 w-3" />
+        <ChevronLeft class="size-4" />
       </Button>
-      <span class="px-1 text-[11px] tabular-nums font-['Inter',sans-serif] font-medium text-foreground tracking-tight">
+      <span class="px-1 text-xs tabular-nums font-['Inter',sans-serif] font-medium text-foreground tracking-tight">
         {{ page }} <span class="text-muted-foreground/50 font-normal">/ {{ totalPages }}</span>
       </span>
       <Button
         variant="ghost"
         size="icon"
-        class="h-[22px] w-[22px] rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-25"
+        class="size-8 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-25"
         :disabled="page >= totalPages"
         title="下一页"
         @click="nextPage"
       >
-        <ChevronRight class="h-3 w-3" />
+        <ChevronRight class="size-4" />
       </Button>
     </div>
   </div>

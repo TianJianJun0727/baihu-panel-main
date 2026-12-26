@@ -726,6 +726,8 @@ export interface SiteSettings {
   login_log_max_count?: string
   scheduler_log_days?: string
   scheduler_log_max_count?: string
+  filter_log_days?: string
+  filter_log_max_count?: string
   cache_trim_enabled?: boolean
   mem_watermark_rate?: string
   cache_max_mb?: string

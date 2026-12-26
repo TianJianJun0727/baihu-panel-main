@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
-import { Plus, Loader2, Terminal as TerminalIcon, X, AlertCircle, Boxes, Zap } from 'lucide-vue-next'
+import { Plus, Terminal as TerminalIcon, X, AlertCircle, Boxes, Zap } from 'lucide-vue-next'
 import { api, type MiseLanguage } from '@/api'
 import { toast } from 'vue-sonner'
 import XTerminal from '@/components/XTerminal.vue'
@@ -27,7 +27,7 @@ const loading = ref(false)
 const errorMsg = ref('')
 
 const syncing = ref(false)
-const showSyncConfirm = ref(false)
+
 
 // Dialog Refs and States
 const installDialogRef = ref<InstanceType<typeof InstallLanguageDialog> | null>(null)
@@ -58,20 +58,6 @@ async function loadLanguages() {
         errorMsg.value = String(e)
     } finally {
         loading.value = false
-    }
-}
-
-async function handleSync() {
-    syncing.value = true
-    try {
-        await api.mise.sync()
-        toast.success('本地环境同步成功')
-        await loadLanguages()
-    } catch (e) {
-        toast.error('同步失败: ' + e)
-    } finally {
-        syncing.value = false
-        showSyncConfirm.value = false
     }
 }
 
@@ -210,7 +196,7 @@ onMounted(() => {
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 shrink-0">
             <div>
                 <h2 class="text-xl sm:text-2xl font-bold tracking-tight">依赖管理</h2>
-                <p class="text-muted-foreground text-sm mt-0.5">默认提供 Node.js 和 Python，其他运行时可通过「新增语言」安装。</p>
+                <p class="text-muted-foreground text-sm mt-0.5">管理运行环境和依赖包，可按需安装其他语言。</p>
             </div>
 
             <div class="flex flex-row items-center justify-start sm:justify-end gap-2 shrink-0 w-full md:w-auto overflow-x-auto pb-1 sm:pb-0">
@@ -244,7 +230,6 @@ onMounted(() => {
                     :languages="languages" 
                     :loading="loading" 
                     :syncing="syncing"
-                    @sync="showSyncConfirm = true"
                     @refresh="loadLanguages"
                     @uninstall="confirmDelete"
                     @verify="handleVerify"
@@ -291,24 +276,5 @@ onMounted(() => {
             </DialogContent>
         </Dialog>
 
-        <!-- 同步确认对话框 -->
-        <Dialog v-model:open="showSyncConfirm">
-            <DialogContent class="sm:max-w-[400px]">
-                <DialogHeader>
-                    <DialogTitle>同步本地环境</DialogTitle>
-                    <DialogDescription>
-                        将实时扫描系统中已安装的所有 Mise 运行时并更新到数据库表中。
-                        <p class="mt-2 text-destructive font-medium italic text-xs">注意：这可能会覆盖或更新表中的记录。</p>
-                    </DialogDescription>
-                </DialogHeader>
-                <DialogFooter>
-                    <Button variant="outline" @click="showSyncConfirm = false" :disabled="syncing">取消</Button>
-                    <Button @click="handleSync" :disabled="syncing">
-                        <Loader2 v-if="syncing" class="mr-2 h-4 w-4 animate-spin" />
-                        立即同步
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
     </div>
 </template>
