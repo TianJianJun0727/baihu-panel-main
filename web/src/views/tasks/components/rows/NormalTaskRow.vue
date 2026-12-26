@@ -200,6 +200,7 @@ function getShortLangName(name: string): string {
 
       <div class="hidden lg:flex w-24 lg:w-28 shrink-0 flex-col items-start justify-center gap-1 overflow-hidden">
         <span v-if="task.trigger_type === TRIGGER_TYPE.BAIHU_STARTUP" class="text-[10px] leading-tight bg-blue-500/10 text-blue-500 px-2 py-1 rounded-md">服务启动时</span>
+          <span v-else-if="task.trigger_type === TRIGGER_TYPE.WEBHOOK" class="text-[10px] rounded bg-primary/10 text-primary px-1.5 py-1">Webhook{{ task.webhook_delay ? ' +' + task.webhook_delay + 's' : '' }}</span>
         <code v-else-if="task.schedule" class="text-muted-foreground text-xs bg-muted/40 px-1.5 py-0.5 rounded truncate font-mono tabular-nums">{{ task.schedule }}</code>
       </div>
 
@@ -335,8 +336,9 @@ function getShortLangName(name: string): string {
 
       <div class="space-y-1 text-xs text-muted-foreground">
         <div class="flex items-center gap-2 text-[11px]">
-          <span class="w-10 shrink-0 font-medium opacity-70">定时:</span>
+          <span class="w-10 shrink-0 font-medium opacity-70">触发:</span>
           <span v-if="task.trigger_type === TRIGGER_TYPE.BAIHU_STARTUP" class="text-[10px] bg-blue-500/10 text-blue-500 px-1.5 py-0.5 rounded">服务启动时</span>
+          <span v-else-if="task.trigger_type === TRIGGER_TYPE.WEBHOOK" class="text-[10px] rounded bg-primary/10 text-primary px-1.5 py-1">Webhook{{ task.webhook_delay ? ' +' + task.webhook_delay + 's' : '' }}</span>
           <code v-else-if="task.schedule" class="text-xs bg-muted/40 px-1.5 py-0.5 rounded font-mono">{{ task.schedule }}</code>
         </div>
         <div class="flex items-start gap-2 text-[11px]">

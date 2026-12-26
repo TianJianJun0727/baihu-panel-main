@@ -430,7 +430,7 @@ func (h *ServerSchedulerHandler) OnTaskFailed(req *executor.ExecutionRequest, er
 
 // HandleTaskRetry 处理任务失败重试逻辑
 func (es *ExecutorService) HandleTaskRetry(task *models.Task, req *executor.ExecutionRequest, isSuccess bool, status string, exitCode int) {
-	if task == nil {
+	if task == nil || req.Type == executor.TaskTypeWebhook {
 		return
 	}
 
@@ -492,6 +492,9 @@ func (es *ExecutorService) ExecuteDispatcher(ctx context.Context, req *executor.
 	req.WorkDir = es.ResolvePath(req.WorkDir)
 
 	task := es.taskService.GetTaskByID(taskID)
+	if req.Type == executor.TaskTypeWebhook && !task.AcceptsWebhook(req.WebhookHash) {
+		return nil, fmt.Errorf("Webhook 任务已失效")
+	}
 	// 场景 A：系统底层任务（无 taskID）直接本地原生执行
 	if task == nil {
 		return executor.Execute(ctx, executor.Request{

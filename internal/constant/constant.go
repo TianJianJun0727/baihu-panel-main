@@ -190,6 +190,7 @@ const (
 	PinTypeTop  = "top"
 
 	// 触发类型
+	TriggerTypeWebhook      = "webhook"
 	TriggerTypeCron         = "cron"
 	TriggerTypeBaihuStartup = "baihu_startup"
 

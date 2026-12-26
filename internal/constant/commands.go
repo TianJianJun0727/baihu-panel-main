@@ -115,12 +115,6 @@ var Commands = []CommandSpec{
 		},
 	},
 	{
-		Name:          "mcp",
-		Description:   "启动白虎面板 Model Context Protocol (MCP) 标准输入输出服务",
-		Confirm:       true,
-		ConfirmPrompt: "MCP 服务通过标准 Stdio 通道进行 JSON-RPC 通信，通常供 AI 客户端调用。是否确认启动?",
-	},
-	{
 		Name:        "dropcache",
 		Description: "释放指定目录或文件的只读 Page Cache 缓存",
 		ArgPrompt:   "要释放 PageCache 的目录或文件路径:",

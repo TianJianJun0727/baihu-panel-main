@@ -198,67 +198,6 @@ function openSwaggerDocs() {
   window.open('https://engigu.github.io/baihu-panel/guide/api.html', '_blank')
 }
 
-function openMcpDocs() {
-  window.open('https://engigu.github.io/baihu-panel/guide/mcp.html', '_blank')
-}
-
-const showMcpSnippet = ref(false)
-const mcpProtocol = ref<'streamable' | 'sse'>('streamable')
-
-const mcpStreamableUrl = computed(() => {
-  if (typeof window === 'undefined') return ''
-  const base = window.location.origin
-  const token = form.value.openapi_token || '<Token>'
-  return `${base}/open2api/v1/mcp?token=${token}`
-})
-
-const mcpSseUrl = computed(() => {
-  if (typeof window === 'undefined') return ''
-  const base = window.location.origin
-  const token = form.value.openapi_token || '<Token>'
-  return `${base}/open2api/v1/mcp/sse?token=${token}`
-})
-
-const currentMcpUrl = computed(() => {
-  return mcpProtocol.value === 'streamable' ? mcpStreamableUrl.value : mcpSseUrl.value
-})
-
-const mcpConfigJson = computed(() => {
-  return JSON.stringify({
-    mcpServers: {
-      "baihu": {
-        "url": currentMcpUrl.value
-      }
-    }
-  }, null, 2)
-})
-
-const copyMcpUrl = withDemoGuard(async () => {
-  if (!form.value.openapi_token) {
-    toast.error('请先生成并保存 OpenAPI Token')
-    return
-  }
-  const success = await copyTextToClipboard(currentMcpUrl.value)
-  if (success) {
-    const protoName = mcpProtocol.value === 'streamable' ? 'Streamable HTTP' : 'SSE'
-    toast.success(`MCP 连接地址 (${protoName}) 已复制到剪贴板`)
-  } else {
-    toast.error('复制失败，请手动复制')
-  }
-}, '演示模式下禁止使用 MCP 能力')
-
-const copyMcpConfigJson = withDemoGuard(async () => {
-  if (!form.value.openapi_token) {
-    toast.error('请先生成并保存 OpenAPI Token')
-    return
-  }
-  const success = await copyTextToClipboard(mcpConfigJson.value)
-  if (success) {
-    toast.success('MCP 客户端配置 JSON 已复制')
-  } else {
-    toast.error('复制失败，请手动复制')
-  }
-}, '演示模式下禁止使用 MCP 能力')
 
 const handleTrimCache = withDemoGuard(async () => {
   trimming.value = true
@@ -377,7 +316,7 @@ onMounted(loadSettings)
                   </Badge>
                 </div>
                 <CardDescription class="text-xs text-muted-foreground pt-0.5">
-                  提供标准 RESTful API 与智能体 MCP 协议接入
+                  提供标准 RESTful API 接入
                 </CardDescription>
               </div>
               <div class="flex items-center gap-2 shrink-0 pt-0.5">
@@ -503,140 +442,6 @@ onMounted(loadSettings)
               </div>
             </div>
 
-            <!-- 模块 2.1: 模型上下文协议 (MCP) 快捷连接指引 -->
-            <div class="pt-2 border-t border-border/60">
-              <div class="p-3.5 rounded-xl border bg-gradient-to-br from-purple-500/[0.03] via-background to-sky-500/[0.03] border-border/70 space-y-3">
-                <div class="flex items-center justify-between gap-2 flex-wrap">
-                  <div class="flex items-center gap-1.5 shrink-0">
-                    <Sparkles class="w-3.5 h-3.5 text-purple-400/80 shrink-0" />
-                    <span class="text-xs font-bold text-foreground whitespace-nowrap">AI 客户端连接 (MCP)</span>
-                    <Badge
-                      v-if="isDemoMode"
-                      variant="destructive"
-                      class="text-[9px] px-1.5 py-0 h-4 font-normal shrink-0"
-                    >
-                      演示模式禁用
-                    </Badge>
-                    <Badge v-else variant="outline" class="font-normal text-[9px] px-1.5 py-0 h-4 border-border/70 bg-muted/40 text-muted-foreground shrink-0">
-                      Cursor / Claude
-                    </Badge>
-                  </div>
-                  <div class="flex items-center gap-2.5 shrink-0 text-xs">
-                    <a
-                      href="#"
-                      @click.prevent="openMcpDocs"
-                      class="text-[11px] text-muted-foreground hover:text-foreground hover:underline flex items-center gap-0.5 transition-colors"
-                    >
-                      <span>MCP 指南</span>
-                      <ExternalLink class="w-2.5 h-2.5" />
-                    </a>
-                    <span class="text-border/80">|</span>
-                    <button
-                      type="button"
-                      @click="showMcpSnippet = !showMcpSnippet"
-                      class="text-[11px] text-muted-foreground hover:text-foreground hover:underline flex items-center gap-0.5 transition-colors"
-                    >
-                      <span>{{ showMcpSnippet ? '收起配置' : '配置示例' }}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <!-- 演示模式警示条 -->
-                <div v-if="isDemoMode" class="flex items-center gap-2 p-2 rounded-lg bg-destructive/10 text-destructive text-[11px]">
-                  <AlertTriangle class="h-3.5 w-3.5 shrink-0" />
-                  <span>演示模式下已禁用 MCP 远程协议连接与数据访问能力。</span>
-                </div>
-
-                <!-- 传输协议选择切换器 -->
-                <div class="space-y-1.5 pt-0.5">
-                  <div class="grid grid-cols-2 sm:inline-flex p-0.5 rounded-lg bg-muted/60 border border-border/40 text-[10px] w-full sm:w-auto">
-                    <button
-                      type="button"
-                      @click="mcpProtocol = 'streamable'"
-                      :class="[
-                        'px-2 py-1.5 sm:py-0.5 rounded-md font-medium transition-colors text-center flex items-center justify-center',
-                        mcpProtocol === 'streamable'
-                          ? 'bg-background text-foreground shadow-sm'
-                          : 'text-muted-foreground hover:text-foreground'
-                      ]"
-                    >
-                      <span class="whitespace-nowrap">Streamable HTTP (推荐)</span>
-                    </button>
-                    <button
-                      type="button"
-                      @click="mcpProtocol = 'sse'"
-                      :class="[
-                        'px-2 py-1.5 sm:py-0.5 rounded-md font-medium transition-colors text-center flex items-center justify-center',
-                        mcpProtocol === 'sse'
-                          ? 'bg-background text-foreground shadow-sm'
-                          : 'text-muted-foreground hover:text-foreground'
-                      ]"
-                    >
-                      <span class="whitespace-nowrap">HTTP + SSE (兼容旧版)</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div class="space-y-1.5">
-                  <div class="text-[11px] text-muted-foreground flex items-center justify-between gap-2 flex-wrap">
-                    <div class="flex items-center gap-1 min-w-0">
-                      <span>连接 URL</span>
-                      <span class="font-mono text-[10px] text-muted-foreground/80">
-                        ({{ mcpProtocol === 'streamable' ? '/open2api/v1/mcp' : '/open2api/v1/mcp/sse' }})
-                      </span>
-                    </div>
-                    <span v-if="isDemoMode" class="text-destructive text-[10px] shrink-0">演示模式下不可用</span>
-                    <span v-else-if="!form.openapi_token" class="text-amber-500 text-[10px] shrink-0">需先生成并保存 Token</span>
-                  </div>
-                  <div class="flex items-center gap-1.5">
-                    <Input
-                      :model-value="isDemoMode ? '演示模式下已禁用 MCP 协议与远程连接' : currentMcpUrl"
-                      :placeholder="isDemoMode ? '演示模式下已禁用 MCP 协议与远程连接' : currentMcpUrl"
-                      readonly
-                      :tabindex="isDemoMode ? -1 : 0"
-                      :class="[
-                        'text-xs h-8.5 flex-1 min-w-0 transition-colors',
-                        isDemoMode
-                          ? 'demo-placeholder-text text-muted-foreground/75 dark:text-muted-foreground/70 bg-muted/20 border-border/60 cursor-not-allowed select-none caret-transparent'
-                          : 'font-mono text-foreground bg-muted/40 select-all'
-                      ]"
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      class="h-8.5 px-2.5 shrink-0 text-xs gap-1"
-                      @click="copyMcpUrl"
-                      :disabled="isDemoMode || !form.openapi_token || !form.openapi_enabled"
-                      :title="isDemoMode ? '演示模式下禁止使用 MCP 能力' : '复制'"
-                    >
-                      <Copy class="w-3 h-3" />
-                      <span>复制</span>
-                    </Button>
-                  </div>
-                </div>
-
-                <!-- 展开的 JSON 客户端配置 -->
-                <div v-if="showMcpSnippet" class="space-y-1.5 pt-1">
-                  <div class="flex items-center justify-between">
-                    <span class="text-[10px] text-muted-foreground font-mono">claude_desktop_config.json / Cursor</span>
-                    <button
-                      type="button"
-                      @click="copyMcpConfigJson"
-                      :disabled="isDemoMode"
-                      class="text-[10px] text-muted-foreground hover:text-foreground hover:underline flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                    >
-                      <Copy class="w-2.5 h-2.5" />
-                      <span>复制配置 JSON</span>
-                    </button>
-                  </div>
-                  <pre class="p-2 rounded-lg bg-muted/80 text-[10px] font-mono leading-relaxed overflow-x-auto select-all text-foreground/90 max-h-36 border border-border/50">{{ mcpConfigJson }}</pre>
-                  <p class="text-[10px] text-muted-foreground leading-normal">
-                    提示：本地环境还可直接在终端使用 <code class="bg-muted px-1 py-0.5 rounded font-mono text-[10px]">baihu mcp</code> 启动 Stdio 管道连接。
-                  </p>
-                </div>
-              </div>
-            </div>
           </CardContent>
         </Card>
       </div>

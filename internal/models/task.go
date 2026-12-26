@@ -62,8 +62,8 @@ type AgentSyncMapping struct {
 // AgentSyncConfig Agent 脚本同步配置
 type AgentSyncConfig struct {
 	AgentID       string             `json:"agent_id,omitempty"`
-	CleanTarget   bool               `json:"clean_target,omitempty"`   // 同步时是否先清理目标目录
-	IgnoreRules   []string           `json:"ignore_rules,omitempty"`   // 排除/过滤规则 (基于 gitignore 语法)
+	CleanTarget   bool               `json:"clean_target,omitempty"` // 同步时是否先清理目标目录
+	IgnoreRules   []string           `json:"ignore_rules,omitempty"` // 排除/过滤规则 (基于 gitignore 语法)
 	DirMappings   []AgentSyncMapping `json:"dir_mappings,omitempty"`
 	SyncMode      string             `json:"sync_mode,omitempty"`      // "cron"(仅定时) | "realtime"(仅实时) | "hybrid"(混合模式)
 	DebounceDelay int                `json:"debounce_delay,omitempty"` // 实时监听防抖等待时间 (秒, 默认 8)
@@ -184,7 +184,6 @@ func ParseAppLanguagesFromMiseSpec(miseLangStr string) []AppLanguageItem {
 	return result
 }
 
-
 // AppTemplateConfig 模板宏变量声明结构体 (全强类型约束)
 type AppTemplateConfig struct {
 	Tag       string            `json:"tag,omitempty" yaml:"tag,omitempty"`             // 统一绑定的应用/任务分类标签
@@ -208,7 +207,7 @@ type AppTaskConfig struct {
 	Status          string               `json:"status,omitempty"`
 	Template        *AppTemplateConfig   `json:"template,omitempty"`
 	EnvValues       map[string]string    `json:"env_values,omitempty"`
-	NotifySlots     map[string]string    `json:"notify_slots,omitempty"`      // 通知槽位到渠道 ID 映射 (slot_id -> way_id)
+	NotifySlots     map[string]string    `json:"notify_slots,omitempty"` // 通知槽位到渠道 ID 映射 (slot_id -> way_id)
 	BuildOpts       *AppBuildOpts        `json:"build_opts,omitempty"`
 	Schedule        string               `json:"schedule,omitempty"`
 	ScheduleOpts    *TaskScheduleOpts    `json:"schedule_opts,omitempty"`
@@ -255,11 +254,13 @@ type Task struct {
 	PostCommand    BigText       `json:"post_command"`                               // 执行后的命令
 	Tags           string        `json:"tags" gorm:"-"`                              // 标签，逗号分隔
 	Type           string        `json:"type" gorm:"size:20;default:'task'"`         // 任务类型: constant.TaskTypeNormal, constant.TaskTypeRepo
+	WebhookDelay   int           `json:"webhook_delay" gorm:"default:0"`
+	WebhookHash    string        `json:"-" gorm:"size:64"`
 	TriggerType    string        `json:"trigger_type" gorm:"size:25;default:'cron'"` // 触发类型: constant.TriggerTypeCron, constant.TriggerTypeBaihuStartup
 	Config         BigText       `json:"config"`                                     // 旧配置 JSON（保留不删）
 	UnifiedConfig  BigText       `json:"unified_config"`                             // 升级后的统一 JSON 配置 {'common':{}, 'repo':{}, 'app':{}}
 	Schedule       string        `json:"schedule" gorm:"size:100"`                   // cron 表达式
-	Timeout        int           `json:"timeout"`                                  // 超时时间（分钟），0 表示不限制
+	Timeout        int           `json:"timeout"`                                    // 超时时间（分钟），0 表示不限制
 	WorkDir        string        `json:"work_dir" gorm:"size:255;default:''"`        // 工作目录，为空则使用 scripts 目录
 	CleanConfig    string        `json:"clean_config" gorm:"size:255;default:''"`    // 清理配置 JSON
 	Envs           BigText       `json:"envs" gorm:"-"`                              // 环境变量ID列表，逗号分隔
@@ -421,7 +422,7 @@ type TaskLog struct {
 	ID        string     `json:"id" gorm:"primaryKey;size:20"`
 	TaskID    string     `json:"task_id" gorm:"size:20;index"`
 	TaskName  string     `json:"task_name" gorm:"size:255;index;default:''"` // 冗余任务名称，以便任务删除后还能正常展示
-	AgentID   *string    `json:"agent_id" gorm:"size:20;index"` // Agent ID，为空表示本地执行
+	AgentID   *string    `json:"agent_id" gorm:"size:20;index"`              // Agent ID，为空表示本地执行
 	Command   BigText    `json:"command"`
 	Output    BigText    `json:"-"`                           // gzip+base64 压缩后的日志
 	Error     BigText    `json:"error"`                       // 额外的系统错误信息
@@ -435,4 +436,10 @@ type TaskLog struct {
 
 func (TaskLog) TableName() string {
 	return constant.TablePrefix + "task_logs"
+}
+
+// AcceptsWebhook 在延迟结束及实际执行前重新校验，避免使用过期的任务授权。
+func (t *Task) AcceptsWebhook(hash string) bool {
+	return t != nil && t.TriggerType == constant.TriggerTypeWebhook && t.Type == constant.TaskTypeNormal &&
+		(t.AgentID == nil || *t.AgentID == "") && t.Enabled != nil && *t.Enabled && hash != "" && t.WebhookHash == hash
 }

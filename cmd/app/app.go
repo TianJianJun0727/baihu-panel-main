@@ -306,7 +306,7 @@ func (r *repeatFlags) Set(v string) error {
 	return nil
 }
 
-// runUpdate 一键更新指定应用到更新源最新版本（复用服务端配置保留编排，与 Web/MCP 行为一致）
+// runUpdate 一键更新指定应用到更新源最新版本（复用服务端配置保留编排，与 Web 行为一致）
 func runUpdate(args []string) {
 	fs := flag.NewFlagSet("app update", flag.ExitOnError)
 	var skipSetup bool
@@ -417,7 +417,7 @@ func runCheckUpdates(args []string) {
 	}
 }
 
-// runAutoUpdate 开/关指定应用的自动更新（与 Web 更新抽屉、MCP set_app_auto_update 三端一致）
+// runAutoUpdate 开/关指定应用的自动更新（与 Web 更新抽屉一致）
 func runAutoUpdate(args []string) {
 	if len(args) < 1 {
 		fmt.Fprintf(os.Stderr, "错误: 必须提供应用 ID 以及目标状态 (on/off)\n")

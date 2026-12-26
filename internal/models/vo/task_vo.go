@@ -24,6 +24,7 @@ type TaskCreateReq struct {
 	Envs          string               `json:"envs" example:"{\"ENV_VAR\":\"value\"}"`
 	Languages     models.TaskLanguages `json:"languages"`
 	AgentID       *string              `json:"agent_id" example:"agent-1"`
+	WebhookDelay  int                  `json:"webhook_delay" binding:"min=0,max=86400"`
 	TriggerType   string               `json:"trigger_type" example:"cron"`
 	RetryCount    int                  `json:"retry_count" example:"3"`
 	RetryInterval int                  `json:"retry_interval" example:"60"`
@@ -68,6 +69,7 @@ type TaskUpdateReq struct {
 	Enabled       bool                 `json:"enabled" example:"true"`
 	Languages     models.TaskLanguages `json:"languages"`
 	AgentID       *string              `json:"agent_id" example:"agent-1"`
+	WebhookDelay  int                  `json:"webhook_delay" binding:"min=0,max=86400"`
 	TriggerType   string               `json:"trigger_type" example:"cron"`
 	RetryCount    int                  `json:"retry_count" example:"3"`
 	RetryInterval int                  `json:"retry_interval" example:"60"`
@@ -122,9 +124,9 @@ type TaskBatchUpdateFilter struct {
 
 // TaskBatchUpdateReq 任务批量更新请求
 type TaskBatchUpdateReq struct {
-	IDs          []string              `json:"ids"`
+	IDs          []string               `json:"ids"`
 	Filter       *TaskBatchUpdateFilter `json:"filter"`
-	UpdateFields TaskBatchUpdateFields `json:"update_fields" binding:"required"`
+	UpdateFields TaskBatchUpdateFields  `json:"update_fields" binding:"required"`
 }
 
 // TaskVO 任务视图对象
@@ -137,6 +139,7 @@ type TaskVO struct {
 	PostCommand   string               `json:"post_command"`
 	Tags          string               `json:"tags"`
 	Type          string               `json:"type"`
+	WebhookDelay  int                  `json:"webhook_delay" binding:"min=0,max=86400"`
 	TriggerType   string               `json:"trigger_type"`
 	UnifiedConfig string               `json:"unified_config"`
 	Schedule      string               `json:"schedule"`
@@ -179,6 +182,7 @@ func ToTaskVO(task *models.Task) *TaskVO {
 		Tags:          task.Tags,
 		Type:          task.Type,
 		TriggerType:   task.TriggerType,
+		WebhookDelay:  task.WebhookDelay,
 		UnifiedConfig: string(task.UnifiedConfig),
 		Schedule:      task.Schedule,
 		Timeout:       task.Timeout,

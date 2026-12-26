@@ -40,6 +40,7 @@ function getTriggerIcon(type: string) {
 }
 
 function getTriggerText(type: string) {
+  if (type === 'webhook') return 'Webhook'
   if (type === 'cron') return '定时执行'
   if (type === 'startup') return '启动执行'
   return '终端任务'

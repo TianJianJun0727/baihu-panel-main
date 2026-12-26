@@ -38,7 +38,7 @@ type cmdFinishedMsg struct {
 
 func isInteractiveCommand(cmdName string) bool {
 	switch strings.ToLower(cmdName) {
-	case "server", "mcp", "resetpwd":
+	case "server", "resetpwd":
 		return true
 	default:
 		return false

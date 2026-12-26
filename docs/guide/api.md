@@ -15,6 +15,7 @@ import '@scalar/api-reference/style.css'
           url: '/baihu-panel/swagger.json' 
         },
         theme: 'alternate',
+        agent: { disabled: true },
         showSidebar: true,
         withDefaultFonts: false,
         servers: [

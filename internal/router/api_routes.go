@@ -6,6 +6,7 @@ import (
 )
 
 func initPublicAPIRoutes(api *gin.RouterGroup, c *Controllers) {
+	api.POST("/webhook/tasks/:id/trigger", middleware.DemoGuard("演示模式下禁止触发任务"), c.Task.TriggerWebhook)
 	// Health check (无需认证)
 	api.GET("/ping", func(ctx *gin.Context) {
 		ctx.JSON(200, gin.H{"message": "pong"})
@@ -25,7 +26,7 @@ func initPublicAPIRoutes(api *gin.RouterGroup, c *Controllers) {
 		// auth.POST("/register", c.Auth.Register)
 	}
 
-	// OIDC 单点登录（浏览器重定向流程，不参与 API/MCP 认证）
+	// OIDC 单点登录（浏览器重定向流程，不参与 API 认证）
 	authOidc := api.Group("/auth/oidc")
 	{
 		authOidc.GET("/login", middleware.DemoGuard("演示模式下禁止使用单点登录"), c.Auth.OidcLogin)
@@ -131,6 +132,7 @@ func registerTaskRoutes(g *gin.RouterGroup, c *Controllers) {
 	tasks := g.Group("/tasks")
 	{
 		tasks.POST("", c.Task.CreateTask)
+		tasks.POST("/:id/webhook-secret", middleware.DemoGuard("演示模式下禁止生成密钥"), c.Task.RotateWebhookSecret)
 		tasks.GET("", c.Task.GetTasks)
 		tasks.GET("/:id", c.Task.GetTask)
 		tasks.POST("/bulk_save", c.Task.BulkSaveTask)
@@ -372,9 +374,9 @@ func registerInterconnectRoutes(g *gin.RouterGroup, c *Controllers) {
 		interconnect.POST("/sync/script", c.Interconnect.SyncScript)
 		interconnect.POST("/sync/env", c.Interconnect.SyncEnv)
 		interconnect.POST("/sync/task", c.Interconnect.SyncTask)
-		
+
 		interconnect.GET("/child/status", c.Interconnect.GetChildStatus)
-		
+
 		// 代理模式 (面板穿越)
 		interconnect.Any("/proxy/:node_id/*path", c.Interconnect.ProxyRequest)
 	}

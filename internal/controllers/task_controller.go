@@ -19,6 +19,7 @@ import (
 )
 
 type TaskController struct {
+	webhooks        webhookQueue
 	taskService     *tasks.TaskService
 	executorService *tasks.ExecutorService
 	agentWSManager  *services.AgentWSManager
@@ -79,6 +80,7 @@ func getRepoPhysicalPath(targetPath, dirName, sourceURL, branch string) string {
 	}
 	return absPath
 }
+
 // CreateTask 创建任务
 // @Summary 创建任务
 // @Description 创建一个新的任务
@@ -104,6 +106,13 @@ func (tc *TaskController) CreateTask(c *gin.Context) {
 		return
 	}
 
+	if req.TriggerType == constant.TriggerTypeWebhook {
+		if !localWebhook(req.Type, req.AgentID) {
+			utils.BadRequest(c, "Webhook 仅支持本机普通任务")
+			return
+		}
+		req.Schedule = ""
+	}
 	if req.Schedule != "" {
 		if err := tc.executorService.ValidateCron(req.Schedule); err != nil {
 			utils.BadRequest(c, "无效的cron表达式: "+err.Error())
@@ -172,6 +181,7 @@ func (tc *TaskController) CreateTask(c *gin.Context) {
 		Languages:     req.Languages,
 		AgentID:       req.AgentID,
 		TriggerType:   req.TriggerType,
+		WebhookDelay:  req.WebhookDelay,
 		RetryCount:    req.RetryCount,
 		RetryInterval: req.RetryInterval,
 		RandomRange:   req.RandomRange,
@@ -235,6 +245,13 @@ func (tc *TaskController) BulkSaveTask(c *gin.Context) {
 	}
 
 	for _, req := range reqs {
+		if req.TriggerType == constant.TriggerTypeWebhook {
+			if !localWebhook(req.Type, req.AgentID) {
+				utils.BadRequest(c, "Webhook 仅支持本机普通任务")
+				return
+			}
+			req.Schedule = ""
+		}
 		param := tasks.TaskParam{
 			Name:          req.Name,
 			Remark:        req.Remark,
@@ -252,6 +269,7 @@ func (tc *TaskController) BulkSaveTask(c *gin.Context) {
 			Languages:     req.Languages,
 			AgentID:       req.AgentID,
 			TriggerType:   req.TriggerType,
+			WebhookDelay:  req.WebhookDelay,
 			RetryCount:    req.RetryCount,
 			RetryInterval: req.RetryInterval,
 			RandomRange:   req.RandomRange,
@@ -404,6 +422,13 @@ func (tc *TaskController) UpdateTask(c *gin.Context) {
 		return
 	}
 
+	if req.TriggerType == constant.TriggerTypeWebhook {
+		if !localWebhook(req.Type, req.AgentID) {
+			utils.BadRequest(c, "Webhook 仅支持本机普通任务")
+			return
+		}
+		req.Schedule = ""
+	}
 	if req.Schedule != "" {
 		if err := tc.executorService.ValidateCron(req.Schedule); err != nil {
 			utils.BadRequest(c, "无效的cron表达式: "+err.Error())
@@ -521,6 +546,7 @@ func (tc *TaskController) UpdateTask(c *gin.Context) {
 		Languages:     req.Languages,
 		AgentID:       req.AgentID,
 		TriggerType:   req.TriggerType,
+		WebhookDelay:  req.WebhookDelay,
 		RetryCount:    req.RetryCount,
 		RetryInterval: req.RetryInterval,
 		RandomRange:   req.RandomRange,
@@ -733,7 +759,6 @@ func (tc *TaskController) BatchUpdateTasks(c *gin.Context) {
 	})
 }
 
-
 func (tc *TaskController) BatchDeleteTasks(c *gin.Context) {
 	var req struct {
 		IDs []string `json:"ids" binding:"required"`
@@ -945,6 +970,7 @@ func (tc *TaskController) ToggleTask(c *gin.Context) {
 		Languages:     task.Languages,
 		AgentID:       task.AgentID,
 		TriggerType:   task.TriggerType,
+		WebhookDelay:  task.WebhookDelay,
 		RetryCount:    task.RetryCount,
 		RetryInterval: task.RetryInterval,
 		RandomRange:   task.RandomRange,

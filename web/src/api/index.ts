@@ -232,6 +232,8 @@ export const api = {
     getSSOBindUrl: (channelType: 'oidc' | 'oauth2' = 'oidc') => `${API_BASE_URL}/auth/sso/bind?type=${channelType}`,
   },
   tasks: {
+    webhookUrl: (id: string) => new URL(`${API_BASE_URL}/webhook/tasks/${id}/trigger`, window.location.origin).href,
+    rotateWebhookSecret: (id: string) => request<{ secret: string }>(`/tasks/${id}/webhook-secret`, { method: 'POST' }),
     list: (params?: { page?: number; page_size?: number; name?: string; agent_id?: string; tags?: string; type?: string; source_id?: string; enabled?: boolean | string; sort_by?: string; order?: string }) => {
       const query = new URLSearchParams()
       if (params?.page) query.set('page', String(params.page))
@@ -840,6 +842,7 @@ export interface Task {
   tags: string
   type: string
   trigger_type: string
+  webhook_delay?: number
   unified_config?: string
   schedule: string
   timeout: number

@@ -31,6 +31,7 @@ type TaskParam struct {
 	Envs          string
 	Languages     models.TaskLanguages
 	AgentID       *string
+	WebhookDelay  int
 	TriggerType   string
 	RetryCount    int
 	RetryInterval int
@@ -54,7 +55,7 @@ func (ts *TaskService) GetTaskBySourceID(sourceID string) *models.Task {
 		return nil
 	}
 	ts.loadTagsAndEnvs([]models.Task{task})
-	
+
 	return &task
 }
 
@@ -83,6 +84,7 @@ func (ts *TaskService) CreateTask(p *TaskParam) *models.Task {
 		Tags:          p.Tags,
 		Type:          p.Type,
 		TriggerType:   p.TriggerType,
+		WebhookDelay:  p.WebhookDelay,
 		UnifiedConfig: models.BigText(p.UnifiedConfig),
 		Schedule:      p.Schedule,
 		Timeout:       p.Timeout,
@@ -195,7 +197,7 @@ func (ts *TaskService) GetTaskByID(id string) *models.Task {
 	}
 	tasks := []models.Task{task}
 	ts.loadTagsAndEnvs(tasks)
-	
+
 	return &tasks[0]
 }
 
@@ -231,18 +233,24 @@ func (ts *TaskService) UpdateTask(id string, p *TaskParam) *models.Task {
 	}
 	if p.TriggerType != "" {
 		task.TriggerType = p.TriggerType
+		task.WebhookDelay = p.WebhookDelay
 	}
 	if p.SourceID != "" {
 		task.SourceID = p.SourceID
 	}
 
-	database.DB.Model(&task).Select(
+	columns := []string{
 		"Name", "Remark", "Command", "Tags", "Schedule", "Timeout", "WorkDir",
 		"CleanConfig", "Enabled", "AgentID", "Languages",
 		"RetryCount", "RetryInterval", "RandomRange", "Type",
-		"TriggerType", "UnifiedConfig", "SourceID", "PinType",
+		"TriggerType", "WebhookDelay", "UnifiedConfig", "SourceID", "PinType",
 		"PreCommand", "PostCommand",
-	).Updates(&task)
+	}
+	if task.TriggerType != constant.TriggerTypeWebhook || (task.AgentID != nil && *task.AgentID != "") {
+		task.WebhookHash = ""
+		columns = append(columns, "WebhookHash")
+	}
+	database.DB.Model(&task).Select(columns).Updates(&task)
 
 	relation.DataRelation.SaveTags(task.ID, constant.RelationTypeTaskTag, p.Tags)
 	task.Tags = p.Tags
@@ -398,7 +406,6 @@ func (ts *TaskService) BatchDeleteTasks(ids []string) int64 {
 	return deletedCount
 }
 
-
 // BatchUpdateTasks 批量更新任务配置及环境版本
 func (ts *TaskService) BatchUpdateTasks(req vo.TaskBatchUpdateReq) (int64, []string, error) {
 	var tasks []models.Task
@@ -457,6 +464,13 @@ func (ts *TaskService) BatchUpdateTasks(req vo.TaskBatchUpdateReq) (int64, []str
 
 	var updatedIDs []string
 	fields := req.UpdateFields
+	if fields.AgentID != nil && *fields.AgentID != "" {
+		for _, task := range tasks {
+			if task.TriggerType == constant.TriggerTypeWebhook {
+				return 0, nil, fmt.Errorf("Webhook 仅支持本机普通任务")
+			}
+		}
+	}
 
 	for _, task := range tasks {
 		selectCols := []string{"UpdatedAt"}
@@ -643,17 +657,17 @@ func (ts *TaskService) loadTagsAndEnvs(tasks []models.Task) {
 	for i, t := range tasks {
 		taskIDs[i] = t.ID
 	}
-	
+
 	tagsMap := relation.DataRelation.LoadTags(taskIDs, constant.RelationTypeTaskTag)
 	envsMap := relation.DataRelation.LoadRelations(taskIDs, constant.RelationTypeTaskEnv)
-	
+
 	for i, t := range tasks {
 		if tags, ok := tagsMap[t.ID]; ok {
 			tasks[i].Tags = strings.Join(tags, ",")
 		} else {
 			tasks[i].Tags = ""
 		}
-		
+
 		if envs, ok := envsMap[t.ID]; ok {
 			tasks[i].Envs = models.BigText(strings.Join(envs, ","))
 		} else {

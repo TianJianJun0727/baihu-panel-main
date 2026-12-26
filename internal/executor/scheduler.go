@@ -44,9 +44,10 @@ type SchedulerConfig struct {
 type TaskType string
 
 const (
-	TaskTypeCron   TaskType = "cron"   // 计划任务
-	TaskTypeManual TaskType = "manual" // 手动任务
-	TaskTypeSystem TaskType = "system" // 系统任务
+	TaskTypeWebhook TaskType = "webhook"
+	TaskTypeCron    TaskType = "cron"   // 计划任务
+	TaskTypeManual  TaskType = "manual" // 手动任务
+	TaskTypeSystem  TaskType = "system" // 系统任务
 )
 
 // TaskStatus 任务状态
@@ -63,6 +64,9 @@ const (
 
 // ExecutionRequest 执行请求（标准接口）
 type ExecutionRequest struct {
+	started       chan struct{}
+	done          chan struct{}
+	WebhookHash   string              `json:"-"`
 	TaskID        string              // 任务 ID
 	LogID         string              // 日志 ID
 	Name          string              // 任务名称
@@ -200,8 +204,8 @@ type Scheduler struct {
 	runningTasks map[string]context.CancelFunc // 记录运行中的任务，用于停止 (TaskID -> CancelFunc)
 	runningExecs map[string]context.CancelFunc // 记录运行中的执行，用于停止 (LogID -> CancelFunc)
 
-	workers      []WorkerStatus
-	workerMu     sync.RWMutex
+	workers  []WorkerStatus
+	workerMu sync.RWMutex
 }
 
 // NewScheduler 创建调度器
@@ -312,6 +316,29 @@ func (s *Scheduler) Enqueue(req *ExecutionRequest) error {
 	}
 }
 
+// EnqueueAndWait 保持队列限流。重载会丢弃尚未开始的任务，已开始的任务须等到执行结束才能清理请求文件。
+func (s *Scheduler) EnqueueAndWait(req *ExecutionRequest) error {
+	s.mu.RLock()
+	queue, stop := s.taskQueue, s.stopCh
+	s.mu.RUnlock()
+	req.started, req.done = make(chan struct{}), make(chan struct{})
+	select {
+	case queue <- req:
+		if s.handler != nil {
+			s.handler.OnTaskScheduled(req)
+		}
+	case <-stop:
+		return fmt.Errorf("调度器已停止")
+	}
+	select {
+	case <-req.started:
+		<-req.done
+		return nil
+	case <-stop:
+		return fmt.Errorf("调度器已停止")
+	}
+}
+
 // EnqueueOrExecute 将任务加入队列，如果队列满则直接执行
 func (s *Scheduler) EnqueueOrExecute(req *ExecutionRequest) {
 	select {
@@ -408,6 +435,14 @@ func (s *Scheduler) worker(id int) {
 
 // executeTask 执行任务（本地执行）
 func (s *Scheduler) executeTask(req *ExecutionRequest) (*ExecutionResult, error) {
+	if req != nil && req.started != nil {
+		select {
+		case req.started <- struct{}{}:
+			defer close(req.done)
+		case <-s.stopCh:
+			return nil, fmt.Errorf("调度器已停止")
+		}
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			s.logger.Errorf("[Scheduler] 任务 %s 执行过程中发生 Panic: %v", req.TaskID, r)
