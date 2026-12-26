@@ -80,7 +80,7 @@ deps:
 # Generate swagger documentation
 swag:
 	@mkdir -p docs/public
-	go run github.com/swaggo/swag/cmd/swag@latest init -g main.go -o ./docs/public --ot json,yaml --exclude ./data,./web,./docs
+	go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g main.go -o ./docs/public --ot json,yaml --exclude ./data,./web,./docs
 
 docs/node_modules/.installed: docs/package.json docs/package-lock.json
 	cd docs && npm ci

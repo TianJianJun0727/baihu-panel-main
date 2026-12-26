@@ -100,17 +100,6 @@ func (fc *FileController) GetFileTree(c *gin.Context) {
 }
 
 // GetFileTrees 批量获取指定目录的文件树节点映射
-// @Summary 批量获取文件树节点
-// @Description 批量获取多个指定目录下的直接子项文件与文件夹节点
-// @Tags 文件管理
-// @Accept json
-// @Produce json
-// @Security BearerAuth
-// @Param paths query string false "相对目录路径（留空表示根目录）；支持多个，逗号分割"
-// @Success 200 {object} utils.Response{data=map[string][]controllers.FileNode}
-// @Failure 403 {object} utils.Response "访问被拒绝"
-// @Failure 500 {object} utils.Response "服务器内部错误"
-// @Router /files/trees [get]
 func (fc *FileController) GetFileTrees(c *gin.Context) {
 	paths := c.DefaultQuery("paths", "")
 	pathArray := strings.Split(paths, ",")

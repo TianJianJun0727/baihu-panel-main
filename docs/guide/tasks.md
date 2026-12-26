@@ -14,6 +14,8 @@ curl -X POST "$WEBHOOK_URL" -H "X-Webhook-Token: $WEBHOOK_TOKEN"   -H 'Content-T
 
 也可用 GitLab 的 Secret token 或 `Authorization: Bearer <密钥>`。HTTP 202 表示请求已接收，运行结果请查看「执行日志」。每个请求独立计时，同一任务串行运行。等待队列保存在内存中，重启后未执行的请求会丢失。
 
+备份和业务导出不含 Webhook 密钥。恢复或导入任务后，请重新生成密钥并更新调用方。
+
 脚本通过 `WEBHOOK_REQUEST_ID` 获取请求标识，通过 `WEBHOOK_REQUEST_FILE` 读取临时 JSON 文件。文件包含请求方法、路径、查询参数、筛选后的请求头和原始正文字符串。正文限 1 MiB UTF-8 文本。任务结束后文件会删除。请将外部输入作为数据处理，避免直接拼接到命令中。
 
 ## 任务属性

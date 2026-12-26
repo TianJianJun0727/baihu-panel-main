@@ -115,7 +115,7 @@ type Task struct {
 	WebhookHash    string        `json:"-" gorm:"size:64"`
 	TriggerType    string        `json:"trigger_type" gorm:"size:25;default:'cron'"` // 触发类型: constant.TriggerTypeCron, constant.TriggerTypeBaihuStartup
 	Config         BigText       `json:"config"`                                     // 旧配置 JSON（保留不删）
-	UnifiedConfig  BigText       `json:"unified_config"`                             // 升级后的统一 JSON 配置 {'common':{}, 'repo':{}, 'app':{}}
+	UnifiedConfig  BigText       `json:"unified_config"`                             // 升级后的统一 JSON 配置 {'common':{}, 'repo':{}}
 	Schedule       string        `json:"schedule" gorm:"size:100"`                   // cron 表达式
 	Timeout        int           `json:"timeout"`                                    // 超时时间（分钟），0 表示不限制
 	WorkDir        string        `json:"work_dir" gorm:"size:255;default:''"`        // 工作目录，为空则使用 scripts 目录

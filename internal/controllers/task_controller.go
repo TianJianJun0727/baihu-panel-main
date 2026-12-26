@@ -489,15 +489,6 @@ func (tc *TaskController) deleteRepoPhysicalFiles(task *models.Task) {
 }
 
 // BatchUpdateTasks 批量更新任务配置及环境
-// @Summary 批量更新任务配置及环境
-// @Description 批量更新任务的具体字段（环境语言版本、超时时间、标签、前置/后置命令等）
-// @Tags 任务管理
-// @Accept json
-// @Produce json
-// @Security BearerAuth
-// @Param req body vo.TaskBatchUpdateReq true "批量更新请求"
-// @Success 200 {object} utils.Response{data=map[string]interface{}}
-// @Router /tasks/batch-update [post]
 func (tc *TaskController) BatchUpdateTasks(c *gin.Context) {
 	var req vo.TaskBatchUpdateReq
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -547,18 +538,6 @@ func (tc *TaskController) BatchDeleteTasks(c *gin.Context) {
 }
 
 // BatchDeleteByQuery 根据查询条件批量删除任务
-// @Summary 根据查询条件批量删除任务
-// @Description 根据查询条件批量删除匹配的所有任务
-// @Tags 任务管理
-// @Accept json
-// @Produce json
-// @Security BearerAuth
-// @Param name query string false "任务名称关键词"
-// @Param tags query string false "标签关键词"
-// @Param type query string false "任务类型"
-// @Success 200 {object} utils.Response{data=map[string]int}
-// @Failure 401 {object} utils.Response "未授权"
-// @Router /tasks/batch-by-query [delete]
 func (tc *TaskController) BatchDeleteByQuery(c *gin.Context) {
 	name := c.Query("name")
 	tags := c.Query("tags")
