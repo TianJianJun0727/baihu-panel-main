@@ -334,12 +334,14 @@ func (ac *AuthController) DeleteSSOBinding(c *gin.Context) {
 	}
 
 	// 核心安全校验：若用户没有设置本地密码且仅剩该唯一 SSO 绑定，禁止解绑
-	targetUser, _ := ac.userService.GetUserByID(binding.UserID)
-	if targetUser != nil && targetUser.Password == "" {
+	if currentUser.Password == "" {
 		var remainCount int64
-		database.DB.Model(&models.UserSSOBinding{}).Where("user_id = ?", binding.UserID).Count(&remainCount)
+		if err := database.DB.Model(&models.UserSSOBinding{}).Where("user_id = ?", binding.UserID).Count(&remainCount).Error; err != nil {
+			utils.ServerError(c, "无法确认剩余登录方式")
+			return
+		}
 		if remainCount <= 1 {
-			utils.BadRequest(c, "当前账号未设置本地密码，解除唯一第三方绑定将导致无法登录系统，请先设置密码后再解绑")
+			utils.BadRequest(c, "这是当前账号唯一的登录方式，请先联系管理员在「账号管理」中重置密码，再解除绑定。")
 			return
 		}
 	}

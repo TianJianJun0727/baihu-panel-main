@@ -64,6 +64,10 @@ func (sc *SettingsController) ChangePassword(c *gin.Context) {
 		return
 	}
 
+	if user.Password == "" {
+		utils.BadRequest(c, "当前账号没有本地密码，请先联系管理员在「账号管理」中重置密码。")
+		return
+	}
 	// 统一校验原账密
 	if req.OldUsername != "" && req.OldUsername != user.Username {
 		utils.BadRequest(c, "原账号不正确")

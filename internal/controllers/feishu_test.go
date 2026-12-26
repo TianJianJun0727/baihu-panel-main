@@ -124,6 +124,16 @@ func TestFeishuFlow(t *testing.T) {
 	if err != nil || user.Role != constant.ViewerRole || user.Password != "" {
 		t.Fatal("wrong initial permissions")
 	}
+	var binding models.UserSSOBinding
+	if err := database.DB.Where("user_id = ?", uid).First(&binding).Error; err != nil {
+		t.Fatal(err)
+	}
+	router.DELETE("/bindings/:id", func(c *gin.Context) { c.Set("userID", uid); ac.DeleteSSOBinding(c) })
+	unbind := httptest.NewRecorder()
+	router.ServeHTTP(unbind, httptest.NewRequest("DELETE", "/bindings/"+binding.ID, nil))
+	if unbind.Code != http.StatusBadRequest || !strings.Contains(unbind.Body.String(), "联系管理员") {
+		t.Fatal("passwordless account must retain its only login")
+	}
 	if err := database.DB.Model(user).Update("otp_enabled", true).Error; err != nil {
 		t.Fatal(err)
 	}
