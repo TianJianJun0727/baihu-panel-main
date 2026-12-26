@@ -836,8 +836,7 @@ onUnmounted(() => {
         </template>
         <div v-else class="flex-1 min-h-0 flex flex-col gap-3 items-center justify-center text-muted-foreground text-sm">
           <FilePen class="size-7 opacity-50" />
-          <span>选择已有文件，或创建一个脚本</span>
-          <Button size="sm" variant="outline" class="text-foreground" @click="dialogsRef?.openCreate('')">新建文件</Button>
+          <span>选择脚本文件开始编辑</span>
         </div>
 
         <!-- VSCode 风格底部 Terminal 控制面板：用高度过渡代替位移，面板高度变化时 flex-1 的编辑器会逐帧同步收缩/恢复，

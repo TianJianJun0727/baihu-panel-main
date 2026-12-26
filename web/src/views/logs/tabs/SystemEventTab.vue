@@ -165,7 +165,7 @@ function onDialogClose(open: boolean) {
             <!-- 列表内容 -->
             <div class="divide-y">
                 <div v-if="!logs || (logs.length === 0 && !loading)" class="panel-table-empty">
-                    暂无系统事件
+                    {{ filters.keyword || filters.level !== 'all' ? '没有匹配的系统事件' : '暂无系统事件' }}
                 </div>
 
                 <!-- ========== 1. 小屏布局 (Small < 640px) - 统一风格 ========== -->

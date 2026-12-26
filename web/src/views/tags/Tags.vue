@@ -253,7 +253,7 @@ onMounted(() => {
             <span>加载中...</span>
           </div>
           <div v-else-if="!tags || tags.length === 0" class="panel-table-empty">
-          {{ filterName || activeTab !== 'all' ? '没有匹配的标签' : '暂无标签，可通过「新建标签」添加' }}
+          {{ filterName || activeTab !== 'all' ? '没有匹配的标签' : '暂无标签' }}
           </div>
           <div
             v-else
@@ -336,7 +336,7 @@ onMounted(() => {
           <span>加载中...</span>
         </div>
         <div v-else-if="!tags || tags.length === 0" class="panel-table-empty">
-          {{ filterName || activeTab !== 'all' ? '没有匹配的标签' : '暂无标签，可通过「新建标签」添加' }}
+          {{ filterName || activeTab !== 'all' ? '没有匹配的标签' : '暂无标签' }}
         </div>
         <div v-else v-for="(tag, idx) in tags" :key="`small-${tag.id}`" class="p-3.5 hover:bg-muted/50 transition-colors">
           <div class="flex items-start justify-between mb-2 pb-2 border-b border-border/40">
@@ -419,7 +419,7 @@ onMounted(() => {
             <span>{{ isEditMode ? '编辑标签' : '新建标签' }}</span>
           </DialogTitle>
           <DialogDescription class="text-xs">
-            {{ isEditMode ? '修改选定标签的显示名称，修改后将同步应用到所有关联资源。' : '手动新建一个全新标签，之后可在定时任务或环境变量中直接选用。' }}
+            {{ isEditMode ? '修改选定标签的显示名称，修改后将同步应用到所有关联资源。' : '标签可用于筛选任务和环境变量。' }}
           </DialogDescription>
         </DialogHeader>
 

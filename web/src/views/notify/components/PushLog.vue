@@ -184,7 +184,7 @@ function onDialogClose(open: boolean) {
       <!-- 列表内容 -->
       <div class="divide-y text-sm">
         <div v-if="logs.length === 0 && !loading" class="panel-table-empty">
-          暂无推送记录
+          {{ filters.keyword || filters.status !== 'all' ? '没有匹配的推送记录' : '暂无推送记录' }}
         </div>
 
         <!-- ========== 1. 小屏布局 (Small < 640px) - 用户调好 ========== -->

@@ -19,6 +19,7 @@ const emit = defineEmits<{
 }>()
 
 const isOpen = ref(false)
+const saving = ref(false)
 const isEdit = ref(false)
 const editingEnv = ref<Partial<EnvVar>>({})
 
@@ -46,6 +47,12 @@ watch(isOpen, (val) => {
 })
 
 async function saveEnv() {
+  if (saving.value) return
+  if (!editingEnv.value.name?.trim()) {
+    toast.error('请输入变量名')
+    return
+  }
+  saving.value = true
   try {
     if (isEdit.value && editingEnv.value.id) {
       await api.env.update(editingEnv.value.id, editingEnv.value)
@@ -56,7 +63,11 @@ async function saveEnv() {
     }
     isOpen.value = false
     emit('saved')
-  } catch { toast.error('保存失败') }
+  } catch {
+    toast.error('保存失败')
+  } finally {
+    saving.value = false
+  }
 }
 
 defineExpose({
@@ -66,8 +77,8 @@ defineExpose({
 </script>
 
 <template>
-  <Dialog v-model:open="isOpen">
-    <DialogContent class="w-[calc(100vw-2rem)] max-w-md min-w-0" @open-auto-focus="(e) => e.preventDefault()">
+  <Dialog :open="isOpen" @update:open="!saving && (isOpen = $event)">
+    <DialogContent class="w-[calc(100vw-2rem)] max-w-md min-w-0 max-h-[90dvh] overflow-y-auto" @open-auto-focus="(e) => e.preventDefault()">
       <DialogHeader>
         <DialogTitle>{{ isEdit ? (editingEnv.type === ENV_TYPE.SECRET ? '编辑加密变量' : '编辑变量') : (editingEnv.type === ENV_TYPE.SECRET ? '新建加密变量' : '新建变量') }}</DialogTitle>
         <div v-if="editingEnv.type === ENV_TYPE.SECRET" class="flex items-center gap-2.5 p-3 mt-3 rounded-xl bg-amber-500/5 border border-amber-500/10 text-amber-600 dark:text-amber-400 text-xs leading-relaxed">
@@ -76,7 +87,7 @@ defineExpose({
         </div>
         <DialogDescription v-else class="sr-only">编辑变量的名称、值、备注以及启用和隐藏状态。</DialogDescription>
       </DialogHeader>
-      <div class="space-y-4 py-2 min-w-0">
+      <div class="space-y-4 py-2 min-w-0" :inert="saving">
         <div class="space-y-2 min-w-0">
           <Label class="text-sm">变量名</Label>
           <Input v-model="editingEnv.name" class="h-9 w-full min-w-0 text-sm" :placeholder="editingEnv.type === ENV_TYPE.SECRET ? '例如：GITHUB_TOKEN' : 'MY_VAR'" />
@@ -112,13 +123,12 @@ defineExpose({
         </div>
       </div>
       <div class="flex items-center justify-between shrink-0 backdrop-blur-sm">
-        <div class="text-[10px] text-muted-foreground/40 italic flex flex-col leading-tight select-none pointer-events-none">
-          <span>最后编辑于:</span>
-          <span :title="editingEnv.updated_at || ''">{{ isEdit ? (editingEnv.updated_at ? formatDateTime(editingEnv.updated_at) : '刚才') : '现在' }}</span>
-        </div>
-        <div class="flex gap-2">
-          <Button variant="outline" @click="isOpen = false">取消</Button>
-          <Button @click="saveEnv">保存</Button>
+        <span v-if="isEdit && editingEnv.updated_at" class="text-xs text-muted-foreground">
+          更新于 {{ formatDateTime(editingEnv.updated_at) }}
+        </span>
+        <div class="ml-auto flex gap-2">
+          <Button variant="outline" :disabled="saving" @click="isOpen = false">取消</Button>
+          <Button :disabled="saving" @click="saveEnv">{{ saving ? '保存中…' : '保存' }}</Button>
         </div>
       </div>
     </DialogContent>

@@ -75,7 +75,7 @@ const handleCopy = async (text: string) => {
               <BookOpen class="size-[18px]" />内置命令
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="start" :side-offset="8" class="w-[min(400px,calc(100vw-2rem))] p-2">
+          <PopoverContent align="end" :collision-padding="16" :side-offset="8" class="w-[min(400px,calc(100vw-2rem))] p-2">
             <div class="flex items-center justify-between px-2 py-2 border-b">
               <h4 class="text-sm font-medium">内置命令（{{ cmds.length }}）</h4>
               <span class="text-xs text-muted-foreground">点击复制</span>

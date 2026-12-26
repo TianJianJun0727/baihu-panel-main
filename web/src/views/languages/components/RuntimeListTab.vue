@@ -68,7 +68,7 @@ const filteredLanguages = computed(() => {
             <div v-else-if="filteredLanguages.length === 0 && !loading"
                 class="text-center py-12 text-muted-foreground">
                 <Globe class="h-12 w-12 mx-auto mb-2 opacity-10" />
-                {{ searchQuery ? '未找到匹配的语言' : '未发现已安装的语言' }}
+                {{ searchQuery ? '没有匹配的语言' : '暂无已安装的语言' }}
             </div>
             <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
                 <div v-for="lang in filteredLanguages" :key="lang.plugin + lang.version"

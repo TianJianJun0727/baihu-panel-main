@@ -498,7 +498,7 @@ onMounted(async () => {
           </div>
           <div v-else-if="filteredDeps.length === 0" class="panel-table-empty">
             <Package class="h-8 w-8 mx-auto mb-2 opacity-50" />
-            {{ searchQuery ? '无匹配结果' : '暂无依赖包' }}
+            {{ searchQuery ? '没有匹配的依赖包' : '暂无依赖包' }}
           </div>
           <div v-else v-for="(dep, index) in filteredDeps" :key="dep.id"
             class="flex panel-table-row gap-2 sm:gap-4 group"

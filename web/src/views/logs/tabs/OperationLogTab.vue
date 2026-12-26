@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { ClipboardList, RefreshCw } from 'lucide-vue-next'
+import { RefreshCw } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { request } from '@/api'
 import type { Member } from '@/access'
@@ -11,7 +11,7 @@ import Pagination from '@/components/Pagination.vue'
 interface Operation { id: string; username: string; method: string; route: string; target: string; status: number; created_at: string }
 const actions: Record<string, string> = {
   'POST /accounts': '新建账号', 'PUT /accounts/:id': '更新账号', 'POST /settings/password': '修改登录凭据',
-  'POST /tasks': '新建任务', 'PUT /tasks/:id': '修改任务', 'DELETE /tasks/:id': '删除任务',
+  'POST /tasks': '新建任务', 'PUT /tasks/:id': '修改任务', 'PATCH /tasks/:id': '修改任务状态', 'DELETE /tasks/:id': '删除任务',
   'POST /execute/task/:id': '运行任务', 'POST /tasks/stop/:logID': '停止任务',
   'POST /tasks/:id/webhook-secret': '重置 Webhook 密钥', 'POST /files/content': '保存脚本',
   'POST /env': '新建变量', 'PUT /env/:id': '修改变量', 'DELETE /env/:id': '删除变量',
@@ -63,7 +63,7 @@ watch([member, result, pageSize], () => load(), { immediate: true })
 
 <template>
   <section class="space-y-5">
-    <div class="flex justify-end">
+    <div class="flex">
       <div class="flex gap-2 w-full sm:w-auto">
         <Select v-model="member">
           <SelectTrigger aria-label="按成员筛选" class="flex-1 min-w-0 sm:w-44 sm:flex-none"><SelectValue /></SelectTrigger>
@@ -88,7 +88,7 @@ watch([member, result, pageSize], () => load(), { immediate: true })
         <span>操作时间</span><span>成员</span><span>操作 / 接口</span><span>目标</span><span>结果</span>
       </div>
       <div v-if="!logs.length" class="panel-table-empty">
-        <ClipboardList class="size-7 opacity-50" />{{ loading ? '正在加载…' : '暂无符合条件的操作记录' }}
+        {{ loading ? '正在加载…' : member !== 'all' || result !== 'all' ? '没有匹配的操作日志' : '暂无操作日志' }}
       </div>
       <div v-for="row in logs" :key="row.id" class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[11rem_minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)_6rem] gap-2 md:gap-4 panel-table-row">
         <time class="text-xs text-muted-foreground tabular-nums col-start-2 row-start-1 md:col-auto md:row-auto">{{ row.created_at }}</time>

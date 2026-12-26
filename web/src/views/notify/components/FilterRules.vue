@@ -194,8 +194,7 @@ onMounted(() => {
       </div>
       <div v-else-if="filters.length === 0" class="text-center py-8 text-muted-foreground border-2 border-dashed rounded-lg">
         <ShieldAlert class="w-10 h-10 mx-auto mb-2 opacity-20" />
-        <p class="text-xs font-medium">暂无过滤匹配规则</p>
-        <p class="text-[10px] opacity-70 mt-1">点击右上角"添加规则"配置拦截或伪装通知</p>
+        <p class="text-xs font-medium">暂无过滤规则</p>
       </div>
       <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div v-for="filter in filters" :key="filter.id"

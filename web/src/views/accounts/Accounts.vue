@@ -100,7 +100,7 @@ onMounted(loadMembers)
       <div class="hidden md:grid grid-cols-[minmax(0,1.6fr)_1fr_1fr_1fr_9rem] panel-table-head">
         <span>用户名</span><span>角色</span><span>两步验证</span><span>状态</span><span class="text-right">操作</span>
       </div>
-      <p v-if="!filtered.length" class="panel-table-empty">{{ loading ? '正在加载账号…' : '未找到匹配的账号' }}</p>
+      <p v-if="!filtered.length" class="panel-table-empty">{{ loading ? '正在加载账号…' : query.trim() ? '没有匹配的账号' : '暂无账号' }}</p>
       <div v-for="member in filtered" :key="member.id" class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1.6fr)_1fr_1fr_1fr_9rem] panel-table-row gap-y-2">
         <div class="flex items-center gap-2 min-w-0 pr-3">
           <UserRound class="size-8 p-2 rounded-full bg-muted shrink-0 hidden sm:block" />

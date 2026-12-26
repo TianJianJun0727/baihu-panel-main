@@ -504,7 +504,7 @@ watch(() => route.query, (newQuery) => {
         <!-- 列表 -->
         <div class="divide-y text-sm">
           <div v-if="!logs || logs.length === 0" class="panel-table-empty">
-            {{ filterKeyword || filterTaskId || filterDate || filterStatus ? '没有匹配的执行记录' : '任务运行后，执行记录将显示在这里' }}
+            {{ filterKeyword || filterTaskId || filterDate || (filterStatus && filterStatus !== 'all') ? '没有匹配的执行记录' : '暂无执行记录' }}
           </div>
           <div v-for="(log, index) in logs" :key="log.id" :class="[
             'cursor-pointer hover:bg-muted/30 transition-colors group',

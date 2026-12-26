@@ -59,7 +59,6 @@ function handleCopy(text: string, blockId: string) {
       <div v-if="channels.length === 0" class="text-center py-12 text-muted-foreground">
         <Bell class="w-12 h-12 mx-auto mb-3 opacity-30" />
         <p class="text-sm">暂无通知渠道</p>
-        <p class="text-xs mt-1">点击"添加渠道"开始配置</p>
       </div>
       <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <div v-for="(ch, index) in channels" :key="ch.id"

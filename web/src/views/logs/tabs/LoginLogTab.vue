@@ -146,7 +146,7 @@ defineExpose({
             <!-- 列表内容 -->
             <div class="divide-y text-sm">
                 <div v-if="!logs || logs.length === 0" class="panel-table-empty">
-                    暂无登录日志
+                    {{ username ? '没有匹配的登录日志' : '暂无登录日志' }}
                 </div>
 
                 <!-- ========== 1. 小屏布局 (Small < 640px) - 统一风格 ========== -->

@@ -69,7 +69,7 @@ const statItems = [
   },
   {
     key: 'scheduled',
-    label: '调度注册',
+    label: '定时计划',
     unit: '项',
     icon: Clock,
     route: '/tasks?enabled=1&type=all',
@@ -421,7 +421,7 @@ const renderPieChart = () => {
             },
             total: {
               show: true,
-              showAlways: true,
+              showAlways: false,
               label: '累计执行',
               fontSize: '11px',
               fontFamily: 'Inter, sans-serif',
@@ -593,7 +593,7 @@ onUnmounted(() => {
               </div>
               <span>执行统计趋势</span>
             </CardTitle>
-            <CardDescription class="text-xs">最近 {{ chartDays }} 天任务触发与成功/失败分布</CardDescription>
+            <CardDescription class="text-xs">近 {{ chartDays }} 天的执行次数和结果</CardDescription>
           </div>
           <div class="flex items-center gap-2 self-start sm:self-auto">
             <Badge variant="secondary" class="font-normal text-[11px] font-['Inter'] tabular-nums px-2 py-0.5 bg-muted/60 text-muted-foreground border-border/60">
@@ -635,13 +635,10 @@ onUnmounted(() => {
               <div class="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
                 <PieIcon class="w-4 h-4" />
               </div>
-              <span>任务占比</span>
+              <span>执行占比</span>
             </CardTitle>
-            <CardDescription class="text-xs">各任务执行频次权重分布</CardDescription>
+            <CardDescription class="text-xs">近 {{ chartDays }} 天各任务执行次数占比</CardDescription>
           </div>
-          <Badge variant="secondary" class="font-normal text-[10px] font-['Inter'] px-1.5 py-0 bg-muted/60 text-muted-foreground border-border/60">
-            Top 任务
-          </Badge>
         </CardHeader>
         <CardContent class="relative pt-2 pb-2.5 px-4 flex-1 min-h-[280px] sm:min-h-[310px] flex items-center justify-center">
           <div id="pie-chart" class="w-full h-full min-h-[240px] sm:min-h-[275px] flex items-center justify-center"></div>

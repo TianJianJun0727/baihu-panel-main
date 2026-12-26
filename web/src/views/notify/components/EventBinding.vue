@@ -168,7 +168,7 @@ function setLogLimit(binding: NotifyBinding, limit: number) {
       <CardContent class="space-y-4">
         <div v-if="channels.length === 0"
           class="text-center py-8 text-muted-foreground border-2 border-dashed rounded-lg">
-          <p class="text-sm">请先在“渠道管理”中添加通知渠道</p>
+          <p class="text-sm">暂无通知渠道</p>
         </div>
         <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div v-for="event in systemEvents" :key="event.type"
@@ -271,8 +271,7 @@ function setLogLimit(binding: NotifyBinding, limit: number) {
         <div v-if="!selectedTaskId"
           class="flex flex-col items-center justify-center py-12 text-muted-foreground border-2 border-dashed rounded-lg bg-accent/5">
           <Terminal class="w-10 h-10 mb-3 opacity-20" />
-          <p class="text-sm font-medium">请在右上角选择需要配置的任务</p>
-          <p class="text-[11px] opacity-70 mt-1">每个任务可以独立配置通知渠道</p>
+          <p class="text-sm font-medium">尚未选择任务</p>
         </div>
 
         <template v-else>
@@ -287,7 +286,7 @@ function setLogLimit(binding: NotifyBinding, limit: number) {
 
           <div v-if="channels.length === 0"
             class="text-center py-8 text-muted-foreground border-2 border-dashed rounded-lg">
-            <p class="text-sm">请先添加通知渠道</p>
+            <p class="text-sm">暂无通知渠道</p>
           </div>
           <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <div v-for="event in taskEvents" :key="event.type"

@@ -267,14 +267,14 @@ const goroutineChartData = computed(() => ({
   labels: [...timeLabels.value],
   datasets: [
     {
-      label: 'Goroutines (协程数)',
+      label: '协程数',
       backgroundColor: createLinearGradient('37, 99, 235'),
       borderColor: '#3b82f6', // blue-500
       borderWidth: 2,
       data: [...goroutinesData.value],
       tension: 0.35,
       fill: true,
-      pointRadius: 0,
+      pointRadius: timeLabels.value.length === 1 ? 3 : 0,
       pointHitRadius: 10
     }
   ]
@@ -284,25 +284,25 @@ const memChartData = computed(() => ({
   labels: [...timeLabels.value],
   datasets: [
     {
-      label: 'Alloc 当前分配',
+      label: '当前分配',
       backgroundColor: createLinearGradient('5, 150, 105'),
       borderColor: '#10b981', // emerald-500
       borderWidth: 2,
       data: [...allocData.value],
       tension: 0.35,
       fill: true,
-      pointRadius: 0,
+      pointRadius: timeLabels.value.length === 1 ? 3 : 0,
       pointHitRadius: 10
     },
     {
-      label: 'Sys 系统申请上限',
+      label: '向系统申请',
       backgroundColor: 'transparent',
       borderColor: '#f59e0b', // amber-500
       borderWidth: 1.8,
       borderDash: [5, 5],
       data: [...sysData.value],
       tension: 0.35,
-      pointRadius: 0,
+      pointRadius: timeLabels.value.length === 1 ? 3 : 0,
       pointHitRadius: 10
     }
   ]
@@ -312,7 +312,7 @@ const gcChartData = computed(() => ({
   labels: [...timeLabels.value],
   datasets: [
     {
-      label: 'GC Pause 停顿耗时',
+      label: '停顿耗时',
       backgroundColor: createBarGradient,
       data: [...gcPausesData.value],
       borderRadius: { topLeft: 4, topRight: 4, bottomLeft: 0, bottomRight: 0 },
@@ -325,36 +325,36 @@ const schedulerChartData = computed(() => ({
   labels: [...timeLabels.value],
   datasets: [
     {
-      label: '正在运行 (Running)',
+      label: '正在运行',
       backgroundColor: createLinearGradient('16, 185, 129'),
       borderColor: '#10b981', 
       borderWidth: 2,
       data: [...runningData.value],
       tension: 0.35,
       fill: true,
-      pointRadius: 0,
+      pointRadius: timeLabels.value.length === 1 ? 3 : 0,
       pointHitRadius: 10
     },
     {
-      label: '调度中 (Scheduled)',
+      label: '已调度',
       backgroundColor: 'transparent',
       borderColor: '#818cf8', // indigo-400
       borderWidth: 1.8,
       borderDash: [5, 5],
       data: [...scheduledData.value],
       tension: 0.35,
-      pointRadius: 0,
+      pointRadius: timeLabels.value.length === 1 ? 3 : 0,
       pointHitRadius: 10
     },
     {
-      label: '排队积压 (Queue)',
+      label: '排队中',
       backgroundColor: 'transparent',
       borderColor: '#fbbf24', // amber-400
       borderWidth: 1.8,
       borderDash: [2, 2],
       data: [...queueData.value],
       tension: 0.35,
-      pointRadius: 0,
+      pointRadius: timeLabels.value.length === 1 ? 3 : 0,
       pointHitRadius: 10
     }
   ]
@@ -921,7 +921,7 @@ const schedulerChartData = computed(() => ({
                 </div>
                 <div class="flex justify-between items-center border-b border-border/40 pb-1 text-xs">
                   <dt class="text-muted-foreground flex items-center gap-1.5 min-w-0 truncate">
-                    <span class="text-muted-foreground/40 select-none shrink-0">├─</span> OS 申请上限 (Sys)
+                    <span class="text-muted-foreground/40 select-none shrink-0">├─</span> 向系统申请 (Sys)
                   </dt>
                   <dd class="font-medium text-foreground tabular-nums shrink-0 whitespace-nowrap text-right">
                     {{ formatBytes(stats.mem.sys) }}
@@ -1107,7 +1107,7 @@ const schedulerChartData = computed(() => ({
                     <span class="p-1 rounded-md bg-indigo-500/10 text-indigo-500">
                       <CalendarClock class="w-3.5 h-3.5" />
                     </span>
-                    任务调度 (Scheduler)
+                    任务调度
                   </CardTitle>
                   <CardDescription class="text-xs">本机正在运行和调度的任务数</CardDescription>
                 </div>
@@ -1140,7 +1140,7 @@ const schedulerChartData = computed(() => ({
                     <span class="p-1 rounded-md bg-blue-500/10 text-blue-500">
                       <Activity class="w-3.5 h-3.5" />
                     </span>
-                    并发协程 (Goroutines)
+                    并发协程
                   </CardTitle>
                   <CardDescription class="text-xs">轻量级线程的并发数量跟踪</CardDescription>
                 </div>
@@ -1167,7 +1167,7 @@ const schedulerChartData = computed(() => ({
                     <span class="p-1 rounded-md bg-emerald-500/10 text-emerald-500">
                       <MemoryStick class="w-3.5 h-3.5" />
                     </span>
-                    内存分配 (Alloc vs Sys)
+                    内存分配
                   </CardTitle>
                   <CardDescription class="text-xs">实际活跃堆内存与系统申请上限对比</CardDescription>
                 </div>
@@ -1197,7 +1197,7 @@ const schedulerChartData = computed(() => ({
                     <span class="p-1 rounded-md bg-orange-500/10 text-orange-500">
                       <RefreshCw class="w-3.5 h-3.5" />
                     </span>
-                    垃圾回收停顿 (GC Pauses)
+                    垃圾回收停顿
                   </CardTitle>
                   <CardDescription class="text-xs">探针周期内 GC 暂停总耗时（ms）</CardDescription>
                 </div>
