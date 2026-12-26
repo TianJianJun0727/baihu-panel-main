@@ -2,7 +2,6 @@
 import { isAdmin } from '@/access'
 import { ref } from 'vue'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import AccountSettings from './AccountSettings.vue'
 import PasswordSettings from './PasswordSettings.vue'
 import OtpSettings from './OtpSettings.vue'
 import SiteSettings from './SiteSettings.vue'
@@ -16,7 +15,6 @@ import FloatingSaveBar from './components/FloatingSaveBar.vue'
 
 const tabs = {
   security: '安全设置',
-  accounts: '账号管理',
   site: '站点设置',
   scheduler: '调度设置',
   backup: '备份恢复',
@@ -34,8 +32,8 @@ provideSettingsTracker(activeTab)
     </div>
 
     <Tabs v-model="activeTab" class="w-full">
-      <TabsList v-if="isAdmin" class="grid w-full h-auto grid-cols-3 sm:grid-cols-6 gap-1 p-1 bg-muted/50">
-        <TabsTrigger v-for="(label, key) in tabs" :key="key" :value="key" class="h-9 px-1 text-xs sm:text-sm">
+      <TabsList v-if="isAdmin" class="grid w-full h-auto grid-cols-3 min-[375px]:grid-cols-5 gap-1 p-1 bg-muted/50">
+        <TabsTrigger v-for="(label, key) in tabs" :key="key" :value="key" class="h-9 px-0 sm:px-1 text-xs sm:text-sm">
           {{ label }}
         </TabsTrigger>
       </TabsList>
@@ -52,7 +50,6 @@ provideSettingsTracker(activeTab)
         </div>
       </TabsContent>
 
-      <TabsContent v-if="isAdmin" value="accounts" class="mt-4"><AccountSettings @security="activeTab = 'security'" /></TabsContent>
       <TabsContent v-if="isAdmin" value="site" class="mt-4">
         <SiteSettings />
       </TabsContent>

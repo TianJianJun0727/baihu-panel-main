@@ -9,7 +9,6 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
-defineEmits<{ security: [] }>()
 interface Account extends Member { disabled: boolean; otp_enabled: boolean }
 const descriptions: Record<Role, string> = {
   viewer: '查看任务和执行日志，无法修改或运行任务。日志可能包含敏感信息。',
@@ -83,10 +82,10 @@ onMounted(loadMembers)
 </script>
 
 <template>
-  <section class="space-y-4">
-    <div class="flex flex-wrap gap-3 items-center">
-      <div class="mr-auto">
-        <h3 class="font-semibold">账号列表 <span class="text-xs font-normal text-muted-foreground">{{ members.length }} 个账号</span></h3>
+  <section class="space-y-5">
+    <div class="panel-list-heading">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-foreground">账号管理</h1>
         <p class="text-sm text-muted-foreground mt-1">所有成员共享任务、脚本和执行日志。请仅向可信成员授予操作权限。</p>
       </div>
       <div class="flex w-full sm:w-auto gap-2">
@@ -114,7 +113,9 @@ onMounted(loadMembers)
           <span class="size-1.5 rounded-full bg-current" />{{ member.disabled ? '已停用' : '正常' }}
         </span>
         <div class="flex items-center justify-end col-start-2 row-start-2 row-span-2 md:col-auto md:row-auto">
-          <Button v-if="member.id === currentMember?.id" size="sm" variant="link" class="px-0" @click="$emit('security')">安全设置</Button>
+          <Button v-if="member.id === currentMember?.id" size="sm" variant="link" class="px-0" as-child>
+            <RouterLink to="/settings">安全设置</RouterLink>
+          </Button>
           <template v-else>
             <Button size="sm" variant="ghost" @click="edit('role', member)">修改角色</Button>
             <DropdownMenu>
@@ -127,6 +128,9 @@ onMounted(loadMembers)
             </DropdownMenu>
           </template>
         </div>
+      </div>
+      <div v-if="!loading" class="px-4 py-3 text-xs text-muted-foreground">
+        共 {{ members.length }} 个账号<span v-if="query.trim()">，匹配 {{ filtered.length }} 个</span>
       </div>
     </div>
     <Dialog :open="open" @update:open="value => { if (!value) close() }">
