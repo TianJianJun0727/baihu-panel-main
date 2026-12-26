@@ -98,19 +98,7 @@ EXPOSE 8052
 ENTRYPOINT ["./docker-entrypoint.sh"]
 
 # ================================
-# Stage 5: CI Assembly (专供 CI 极速装配 Target: ci)
-# ================================
-FROM runtime-base AS ci
-
-# Copy Go binary (预编译好的目标架构主二进制)
-COPY baihu .
-
-# Copy frontend assets to /www/baihu
-COPY web/dist /www/baihu
-
-
-# ================================
-# Stage 6: Full Release (本地全量构建默认末尾阶段，保持原有自包含编译)
+# Stage 5: Full release
 # ================================
 FROM runtime-base AS full
 
