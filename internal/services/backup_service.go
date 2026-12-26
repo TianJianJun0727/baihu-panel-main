@@ -42,27 +42,26 @@ const (
 type tableConfig struct {
 	filename string
 	export   func(io.Writer) error
-	restore  func([]byte) error
 }
 
 func (s *BackupService) getTableConfigs() []tableConfig {
 	return []tableConfig{
-		{"users.json", s.exportTable(&[]models.User{}), s.restoreTable(&[]models.User{})},
-		{"sso_bindings.json", s.exportTable(&[]models.UserSSOBinding{}), s.restoreTable(&[]models.UserSSOBinding{})},
-		{"tasks.json", s.exportTable(&[]models.Task{}), s.restoreTable(&[]models.Task{})},
-		{"task_logs.json", s.exportTable(&[]models.TaskLog{}), s.restoreTable(&[]models.TaskLog{})},
-		{"envs.json", s.exportTable(&[]models.EnvironmentVariable{}), s.restoreTable(&[]models.EnvironmentVariable{})},
-		{"scripts.json", s.exportTable(&[]models.Script{}), s.restoreTable(&[]models.Script{})},
-		{"settings.json", s.exportSettings, s.restoreSettings},
-		{"send_stats.json", s.exportTable(&[]models.SendStats{}), s.restoreTable(&[]models.SendStats{})},
+		{"users.json", s.exportTable(&[]models.User{})},
+		{"sso_bindings.json", s.exportTable(&[]models.UserSSOBinding{})},
+		{"tasks.json", s.exportTable(&[]models.Task{})},
+		{"task_logs.json", s.exportTable(&[]models.TaskLog{})},
+		{"envs.json", s.exportTable(&[]models.EnvironmentVariable{})},
+		{"scripts.json", s.exportTable(&[]models.Script{})},
+		{"settings.json", s.exportSettings},
+		{"send_stats.json", s.exportTable(&[]models.SendStats{})},
 
-		{"languages.json", s.exportTable(&[]models.Language{}), s.restoreTable(&[]models.Language{})},
-		{"deps.json", s.exportTable(&[]models.Dependency{}), s.restoreTable(&[]models.Dependency{})},
-		{"notify_ways.json", s.exportTable(&[]models.NotifyWay{}), s.restoreTable(&[]models.NotifyWay{})},
-		{"notify_bindings.json", s.exportTable(&[]models.NotifyBinding{}), s.restoreTable(&[]models.NotifyBinding{})},
-		{"app_logs.json", s.exportTable(&[]models.AppLog{}), s.restoreTable(&[]models.AppLog{})},
-		{"data_storage.json", s.exportTable(&[]models.DataStorage{}), s.restoreTable(&[]models.DataStorage{})},
-		{"data_relations.json", s.exportTable(&[]models.DataRelation{}), s.restoreTable(&[]models.DataRelation{})},
+		{"languages.json", s.exportTable(&[]models.Language{})},
+		{"deps.json", s.exportTable(&[]models.Dependency{})},
+		{"notify_ways.json", s.exportTable(&[]models.NotifyWay{})},
+		{"notify_bindings.json", s.exportTable(&[]models.NotifyBinding{})},
+		{"app_logs.json", s.exportTable(&[]models.AppLog{})},
+		{"data_storage.json", s.exportTable(&[]models.DataStorage{})},
+		{"data_relations.json", s.exportTable(&[]models.DataRelation{})},
 	}
 }
 
@@ -106,15 +105,6 @@ func (s *BackupService) exportTable(modelPtr any) func(io.Writer) error {
 	}
 }
 
-func (s *BackupService) restoreTable(dest any) func([]byte) error {
-	return func(data []byte) error {
-		if err := json.Unmarshal(data, dest); err != nil {
-			return err
-		}
-		return nil
-	}
-}
-
 func (s *BackupService) exportSettings(w io.Writer) error {
 	var data []models.Setting
 	if err := database.DB.Where("section != ?", BackupSection).Find(&data).Error; err != nil {
@@ -126,11 +116,6 @@ func (s *BackupService) exportSettings(w io.Writer) error {
 	}
 	_, err = w.Write(jsonData)
 	return err
-}
-
-func (s *BackupService) restoreSettings(data []byte) error {
-	var settings []models.Setting
-	return json.Unmarshal(data, &settings)
 }
 
 // CreateBackup 创建备份

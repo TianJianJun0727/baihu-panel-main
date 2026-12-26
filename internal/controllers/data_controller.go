@@ -10,14 +10,12 @@ import (
 type DataController struct {
 	dataService    *services.DataService
 	taskController *TaskController
-	envController  *EnvController
 }
 
-func NewDataController(tc *TaskController, ec *EnvController) *DataController {
+func NewDataController(tc *TaskController) *DataController {
 	return &DataController{
 		dataService:    services.NewDataService(),
 		taskController: tc,
-		envController:  ec,
 	}
 }
 

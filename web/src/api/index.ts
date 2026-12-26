@@ -260,12 +260,6 @@ export const api = {
     stop: (logID: string) => request(`/tasks/stop/${logID}`, { method: 'POST' }),
     tags: () => request<string[]>('/tasks/tags')
   },
-  scripts: {
-    list: () => request<Script[]>('/scripts'),
-    create: (data: Partial<Script>) => request<Script>('/scripts', { method: 'POST', body: JSON.stringify(data) }),
-    update: (id: string, data: Partial<Script>) => request<Script>(`/scripts/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-    delete: (id: string) => request(`/scripts/${id}`, { method: 'DELETE' })
-  },
   env: {
     list: (params?: { page?: number; page_size?: number; name?: string; type?: string; tags?: string }) => {
       const query = new URLSearchParams()
@@ -637,12 +631,6 @@ export interface TaskListResponse {
   total: number
   page: number
   page_size: number
-}
-
-export interface Script {
-  id: string
-  name: string
-  content: string
 }
 
 export interface EnvVar {

@@ -69,7 +69,7 @@ func RegisterControllers() *Controllers {
 		AppLog:       controllers.NewAppLogController(),
 		SystemWS:     controllers.NewSystemWSController(),
 		Monitor:      controllers.NewMonitorController(executorService),
-		Data:         controllers.NewDataController(taskController, envController),
+		Data:         controllers.NewDataController(taskController),
 		Tag:          controllers.NewTagController(services.NewTagService()),
 	}
 }

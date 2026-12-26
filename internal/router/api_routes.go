@@ -23,7 +23,6 @@ func initPublicAPIRoutes(api *gin.RouterGroup, c *Controllers) {
 	{
 		auth.POST("/login", c.Auth.Login)
 		auth.POST("/login/otp", c.Auth.VerifyOTP)
-		// auth.POST("/register", c.Auth.Register)
 	}
 
 	// OIDC 单点登录（浏览器重定向流程，不参与 API 认证）
