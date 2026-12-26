@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 
+	"gorm.io/gorm"
+
 	"github.com/engigu/baihu-panel/internal/constant"
 	"github.com/engigu/baihu-panel/internal/database"
 	"github.com/engigu/baihu-panel/internal/models"
@@ -35,7 +37,7 @@ type TaskParam struct {
 	RandomRange   int
 	SourceID      string
 	PinType       string
-	Enabled       bool
+	Enabled       *bool
 }
 
 type TaskService struct {
@@ -56,7 +58,7 @@ func (ts *TaskService) GetTaskBySourceID(sourceID string) *models.Task {
 	return &task
 }
 
-func (ts *TaskService) CreateTask(p *TaskParam) *models.Task {
+func (ts *TaskService) CreateTask(p *TaskParam) (*models.Task, error) {
 	if p.Type == "" {
 		p.Type = "task"
 	}
@@ -86,7 +88,7 @@ func (ts *TaskService) CreateTask(p *TaskParam) *models.Task {
 		CleanConfig:   p.CleanConfig,
 		Envs:          models.BigText(p.Envs),
 		Languages:     p.Languages,
-		Enabled:       utils.BoolPtr(true),
+		Enabled:       utils.BoolPtr(utils.DerefBool(p.Enabled, true)),
 		RetryCount:    p.RetryCount,
 		RetryInterval: p.RetryInterval,
 		RandomRange:   p.RandomRange,
@@ -97,13 +99,20 @@ func (ts *TaskService) CreateTask(p *TaskParam) *models.Task {
 	if p.TriggerType != constant.TriggerTypeCron {
 		task.NextRun = nil
 	}
-	database.DB.Select("*").Create(task)
-	relation.DataRelation.SaveTags(task.ID, constant.RelationTypeTaskTag, p.Tags)
-	task.Tags = p.Tags
-	relation.DataRelation.SaveRelations(task.ID, constant.RelationTypeTaskEnv, p.Envs)
-	task.Envs = models.BigText(p.Envs)
+	err := database.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Select("*").Create(task).Error; err != nil {
+			return err
+		}
+		return saveTaskRelations(tx, task.ID, p)
+	})
+	return task, err
+}
 
-	return task
+func saveTaskRelations(tx *gorm.DB, id string, p *TaskParam) error {
+	if err := relation.DataRelation.SaveTagsTx(tx, id, constant.RelationTypeTaskTag, p.Tags); err != nil {
+		return err
+	}
+	return relation.DataRelation.SaveRelationsTx(tx, id, constant.RelationTypeTaskEnv, p.Envs)
 }
 
 func (ts *TaskService) GetTasks() []models.Task {
@@ -191,58 +200,77 @@ func (ts *TaskService) GetTaskByID(id string) *models.Task {
 	return &tasks[0]
 }
 
-func (ts *TaskService) UpdateTask(id string, p *TaskParam) *models.Task {
+func (ts *TaskService) UpdateTask(id string, p *TaskParam) (*models.Task, error) {
 	var task models.Task
-	res := database.DB.Where("id = ?", id).Limit(1).Find(&task)
-	if res.Error != nil || res.RowsAffected == 0 {
-		return nil
-	}
-	task.Name = p.Name
-	task.Remark = p.Remark
-	task.Command = models.BigText(p.Command)
-	task.PreCommand = models.BigText(p.PreCommand)
-	task.PostCommand = models.BigText(p.PostCommand)
-	task.PinType = p.PinType
-	task.Schedule = p.Schedule
-	task.Timeout = p.Timeout
-	task.WorkDir = constant.NormalizeScriptPath(p.WorkDir)
-	task.CleanConfig = p.CleanConfig
-	task.Enabled = &p.Enabled
-	task.Languages = p.Languages
-	task.UnifiedConfig = models.BigText(p.UnifiedConfig)
-	task.RetryCount = p.RetryCount
-	task.RetryInterval = p.RetryInterval
-	task.RandomRange = p.RandomRange
-	if p.Type != "" {
-		task.Type = p.Type
-	}
-	if p.TriggerType != "" {
-		task.TriggerType = p.TriggerType
-		task.WebhookDelay = p.WebhookDelay
-	}
-	if p.SourceID != "" {
-		task.SourceID = p.SourceID
-	}
+	err := database.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("id = ?", id).Take(&task).Error; err != nil {
+			return err
+		}
+		task.Name = p.Name
+		task.Remark = p.Remark
+		task.Command = models.BigText(p.Command)
+		task.PreCommand = models.BigText(p.PreCommand)
+		task.PostCommand = models.BigText(p.PostCommand)
 
-	columns := []string{
-		"Name", "Remark", "Command", "Tags", "Schedule", "Timeout", "WorkDir",
-		"CleanConfig", "Enabled", "Languages",
-		"RetryCount", "RetryInterval", "RandomRange", "Type",
-		"TriggerType", "WebhookDelay", "UnifiedConfig", "SourceID", "PinType",
-		"PreCommand", "PostCommand",
-	}
-	if task.TriggerType != constant.TriggerTypeWebhook {
-		task.WebhookHash = ""
-		columns = append(columns, "WebhookHash")
-	}
-	database.DB.Model(&task).Select(columns).Updates(&task)
+		task.Schedule = p.Schedule
+		task.Timeout = p.Timeout
+		task.WorkDir = constant.NormalizeScriptPath(p.WorkDir)
+		task.CleanConfig = p.CleanConfig
 
-	relation.DataRelation.SaveTags(task.ID, constant.RelationTypeTaskTag, p.Tags)
+		task.Languages = p.Languages
+		task.UnifiedConfig = models.BigText(p.UnifiedConfig)
+		task.RetryCount = p.RetryCount
+		task.RetryInterval = p.RetryInterval
+		task.RandomRange = p.RandomRange
+		if p.Type != "" {
+			task.Type = p.Type
+		}
+		if p.TriggerType != "" {
+			task.TriggerType = p.TriggerType
+			task.WebhookDelay = p.WebhookDelay
+		}
+		if p.SourceID != "" {
+			task.SourceID = p.SourceID
+		}
+
+		columns := []string{
+			"Name", "Remark", "Command", "Tags", "Schedule", "Timeout", "WorkDir",
+			"CleanConfig", "Languages",
+			"RetryCount", "RetryInterval", "RandomRange", "Type",
+			"TriggerType", "WebhookDelay", "UnifiedConfig", "SourceID",
+			"PreCommand", "PostCommand",
+		}
+		if p.Enabled != nil {
+			task.Enabled = p.Enabled
+			columns = append(columns, "Enabled")
+		}
+		if p.PinType != "" {
+			task.PinType = p.PinType
+			columns = append(columns, "PinType")
+		}
+		if task.TriggerType != constant.TriggerTypeWebhook {
+			task.WebhookHash = ""
+			columns = append(columns, "WebhookHash")
+		}
+		if err := tx.Model(&task).Select(columns).Updates(&task).Error; err != nil {
+			return err
+		}
+		return saveTaskRelations(tx, id, p)
+	})
 	task.Tags = p.Tags
-	relation.DataRelation.SaveRelations(task.ID, constant.RelationTypeTaskEnv, p.Envs)
 	task.Envs = models.BigText(p.Envs)
+	return &task, err
+}
 
-	return &task
+func (ts *TaskService) UpdateFlags(id string, enabled *bool, pin string) error {
+	changes := map[string]any{}
+	if enabled != nil {
+		changes["enabled"] = *enabled
+	}
+	if pin != "" {
+		changes["pin_type"] = pin
+	}
+	return database.DB.Model(&models.Task{}).Where("id = ?", id).Updates(changes).Error
 }
 
 func (ts *TaskService) DeleteTask(id string) bool {

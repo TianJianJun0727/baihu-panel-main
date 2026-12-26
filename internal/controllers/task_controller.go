@@ -98,11 +98,23 @@ func (tc *TaskController) CreateTask(c *gin.Context) {
 		return
 	}
 
-	if req.Type != constant.TaskTypeRepo && req.Command == "" {
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Name == "" {
+		utils.BadRequest(c, "任务名称不能为空")
+		return
+	}
+	if req.Type == constant.TaskTypeRepo {
+		if cfg := req.GetRepoConfig(); cfg == nil || strings.TrimSpace(cfg.SourceURL) == "" {
+			utils.BadRequest(c, "订阅地址不能为空")
+			return
+		}
+	} else if strings.TrimSpace(req.Command) == "" {
 		utils.BadRequest(c, "命令不能为空")
 		return
 	}
-
+	if req.TriggerType == constant.TriggerTypeBaihuStartup {
+		req.Schedule = ""
+	}
 	if req.TriggerType == constant.TriggerTypeWebhook {
 		if req.Type != "" && req.Type != constant.TaskTypeNormal {
 			utils.BadRequest(c, "Webhook 仅支持本机普通任务")
@@ -177,24 +189,15 @@ func (tc *TaskController) CreateTask(c *gin.Context) {
 		RandomRange:   req.RandomRange,
 		SourceID:      sourceID,
 		PinType:       req.PinType,
-		Enabled:       true,
+		Enabled:       req.Enabled,
 	}
 
-	var task *models.Task
-	// 去重逻辑：如果已存在相同 SourceID 的仓库任务，则改为更新
-	if sourceID != "" {
-		task = tc.taskService.GetTaskBySourceID(sourceID)
-		if task != nil {
-			task = tc.taskService.UpdateTask(task.ID, &param)
-		}
+	task, err := tc.taskService.CreateTask(&param)
+	if err != nil {
+		utils.ServerError(c, "创建任务失败")
+		return
 	}
-
-	if task == nil {
-		task = tc.taskService.CreateTask(&param)
-	}
-
-	tc.executorService.AddCronTask(task)
-
+	tc.refreshSchedule(task)
 	c.Set("auditTarget", task.ID)
 	utils.Success(c, vo.ToTaskVO(task))
 }
@@ -242,7 +245,16 @@ func (tc *TaskController) GetTasks(c *gin.Context) {
 		utils.PaginatedResponse(c, rows, total, p)
 		return
 	}
-	utils.PaginatedResponse(c, vo.ToTaskVOListFromModels(tasks), total, p)
+	rows := vo.ToTaskVOListFromModels(tasks)
+	if tc.executorService != nil {
+		sched := tc.executorService.GetScheduler()
+		for _, row := range rows {
+			if row.RunningStatus == "idle" && sched != nil && sched.IsPending(row.ID) {
+				row.RunningStatus = constant.TaskStatusQueued
+			}
+		}
+	}
+	utils.PaginatedResponse(c, rows, total, p)
 }
 
 // GetTask 获取任务详情
@@ -311,6 +323,23 @@ func (tc *TaskController) UpdateTask(c *gin.Context) {
 	}
 	if req.TriggerType == "" {
 		req.TriggerType = oldTask.TriggerType
+	}
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Name == "" {
+		utils.BadRequest(c, "任务名称不能为空")
+		return
+	}
+	if req.Type == constant.TaskTypeRepo {
+		if cfg := req.GetRepoConfig(); cfg == nil || strings.TrimSpace(cfg.SourceURL) == "" {
+			utils.BadRequest(c, "订阅地址不能为空")
+			return
+		}
+	} else if strings.TrimSpace(req.Command) == "" {
+		utils.BadRequest(c, "命令不能为空")
+		return
+	}
+	if req.TriggerType == constant.TriggerTypeBaihuStartup {
+		req.Schedule = ""
 	}
 	if req.TriggerType == constant.TriggerTypeWebhook {
 		if req.Type != "" && req.Type != constant.TaskTypeNormal {
@@ -401,9 +430,9 @@ func (tc *TaskController) UpdateTask(c *gin.Context) {
 		Enabled:       req.Enabled,
 	}
 
-	task := tc.taskService.UpdateTask(id, &param)
-	if task == nil {
-		utils.NotFound(c, "任务不存在")
+	task, err := tc.taskService.UpdateTask(id, &param)
+	if err != nil {
+		utils.ServerError(c, "保存任务失败")
 		return
 	}
 
@@ -557,7 +586,18 @@ func (tc *TaskController) BatchDeleteByQuery(c *gin.Context) {
 	tags := c.Query("tags")
 	taskType := c.Query("type")
 
-	tasks, _ := tc.taskService.GetTasksWithPagination(1, 999999, name, tags, taskType, "", nil, "", "")
+	var enabled *bool
+	switch c.Query("enabled") {
+	case "true", "1":
+		enabled = utils.BoolPtr(true)
+	case "false", "0":
+		enabled = utils.BoolPtr(false)
+	case "":
+	default:
+		utils.BadRequest(c, "无效的启用状态")
+		return
+	}
+	tasks, _ := tc.taskService.GetTasksWithPagination(1, 999999, name, tags, taskType, c.Query("source_id"), enabled, "", "")
 	if len(tasks) == 0 {
 		utils.Success(c, gin.H{"count": 0})
 		return
@@ -642,61 +682,27 @@ func (tc *TaskController) SyncRepoTasks(c *gin.Context) {
 // ToggleTask 切换任务启用/禁用状态
 func (tc *TaskController) ToggleTask(c *gin.Context) {
 	id := c.Param("id")
-	if id == "" {
-		utils.BadRequest(c, "无效的任务ID")
-		return
-	}
-
 	var req struct {
-		Enabled bool `json:"enabled"`
+		Enabled *bool  `json:"enabled"`
+		PinType string `json:"pin_type" binding:"omitempty,oneof=none top"`
 	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		utils.BadRequest(c, err.Error())
+	if c.ShouldBindJSON(&req) != nil || (req.Enabled == nil && req.PinType == "") {
+		utils.BadRequest(c, "请指定启用状态或置顶方式")
 		return
 	}
-
+	if err := tc.taskService.UpdateFlags(id, req.Enabled, req.PinType); err != nil {
+		utils.ServerError(c, "更新任务状态失败")
+		return
+	}
 	task := tc.taskService.GetTaskByID(id)
 	if task == nil {
 		utils.NotFound(c, "任务不存在")
 		return
 	}
-
-	// 构造更新参数，仅修改 Enabled
-	param := tasks.TaskParam{
-		Name:          task.Name,
-		Remark:        task.Remark,
-		Command:       string(task.Command),
-		PreCommand:    string(task.PreCommand),
-		PostCommand:   string(task.PostCommand),
-		Tags:          task.Tags,
-		Type:          task.Type,
-		UnifiedConfig: string(task.UnifiedConfig),
-		Schedule:      task.Schedule,
-		Timeout:       task.Timeout,
-		WorkDir:       task.WorkDir,
-		CleanConfig:   task.CleanConfig,
-		Envs:          string(task.Envs),
-		Languages:     task.Languages,
-		TriggerType:   task.TriggerType,
-		WebhookDelay:  task.WebhookDelay,
-		RetryCount:    task.RetryCount,
-		RetryInterval: task.RetryInterval,
-		RandomRange:   task.RandomRange,
-		SourceID:      task.SourceID,
-		PinType:       task.PinType,
-		Enabled:       req.Enabled,
+	if req.Enabled != nil {
+		tc.refreshSchedule(task)
 	}
-
-	updatedTask := tc.taskService.UpdateTask(id, &param)
-	if updatedTask == nil {
-		utils.NotFound(c, "任务不存在")
-		return
-	}
-
-	// 处理调度器更新
-	tc.refreshSchedule(updatedTask)
-
-	utils.Success(c, vo.ToTaskVO(updatedTask))
+	utils.Success(c, vo.ToTaskVO(task))
 }
 
 func (tc *TaskController) refreshSchedule(task *models.Task) {

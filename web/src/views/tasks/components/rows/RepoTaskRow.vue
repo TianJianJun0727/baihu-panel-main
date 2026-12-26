@@ -137,12 +137,12 @@ function getRepoConfig(task: Task) {
         </div>
       </span>
 
-      <span class="w-24 shrink-0 flex justify-center">
+      <span class="w-28 shrink-0 flex justify-center">
         <Button
           v-if="task.running_status === 'running'"
           variant="ghost"
           size="icon"
-          class="h-6 w-6 text-destructive hover:text-destructive hover:bg-destructive/10"
+          class="size-7 text-destructive hover:text-destructive hover:bg-destructive/10"
           title="停止同步"
           @click="$emit('stop', task.id)"
           :disabled="stoppingTaskId === task.id"
@@ -157,17 +157,17 @@ function getRepoConfig(task: Task) {
           class="h-6 w-6"
           title="立即同步"
           @click="$emit('run', task.id)"
-          :disabled="executingTaskId === task.id"
+          :disabled="!task.enabled || !!executingTaskId || task.running_status === 'queued'"
         >
           <Loader2 v-if="executingTaskId === task.id" class="h-3 w-3 animate-spin" />
           <Play v-else class="h-3 w-3" />
         </Button>
-        <Button variant="ghost" size="icon" class="h-6 w-6" @click="$emit('viewLogs', task.id)"><ScrollText class="h-3 w-3" /></Button>
-        <Button variant="ghost" size="icon" class="h-6 w-6" @click="$emit('edit', task)"><Pencil class="h-3 w-3" /></Button>
+        <Button variant="ghost" size="icon" title="查看执行日志" class="size-7" @click="$emit('viewLogs', task.id)"><ScrollText class="h-3 w-3" /></Button>
+        <Button variant="ghost" size="icon" title="编辑" class="size-7" @click="$emit('edit', task)"><Pencil class="h-3 w-3" /></Button>
 
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
-            <Button variant="ghost" size="icon" class="h-6 w-6"><MoreHorizontal class="h-3 w-3" /></Button>
+            <Button variant="ghost" size="icon" title="更多操作" class="size-7"><MoreHorizontal class="h-3 w-3" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" class="w-32">
             <DropdownMenuItem @click="$emit('togglePin', task)">
@@ -279,7 +279,7 @@ function getRepoConfig(task: Task) {
             size="sm"
             class="h-7 text-xs px-2"
             @click="$emit('run', task.id)"
-            :disabled="executingTaskId === task.id"
+            :disabled="!task.enabled || !!executingTaskId || task.running_status === 'queued'"
           >
             <Play class="h-3 w-3 mr-1" /> 立即同步
           </Button>

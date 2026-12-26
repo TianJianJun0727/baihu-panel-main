@@ -18,7 +18,6 @@ import { api, type Task, type RepoConfig } from '@/api'
 import { TASK_TYPE } from '@/constants'
 import { toast } from 'vue-sonner'
 import { cn } from '@/lib/utils'
-import { formatDateTime } from '@/utils/date'
 
 import { parseBaihuCommand, parseQlCommand } from '@/utils/repo-parser'
 import { copyToClipboard } from '@/utils/clipboard'
@@ -267,8 +266,6 @@ watch(() => props.open, async (val: boolean) => {
     
     // 脚本订阅暂时仅支持本地执行
     await loadRepoTasks()
-    // 加载通知配置
-    await notificationConfigRef.value?.loadConfig(props.isEdit ? props.task?.id : undefined)
   }
 })
 
@@ -312,7 +309,11 @@ function removeSelectedRepo(id: string) {
   }
 }
 
+const saving = ref(false)
 async function save() {
+  if (saving.value) return
+  if (!props.isBatch && !form.value.name?.trim()) return toast.error('请输入订阅名称')
+  if (!props.isBatch && !repoConfig.value.source_url?.trim()) return toast.error('请输入订阅地址')
   if (repoConfig.value.auto_add_cron) {
     if (selectedLangs.value.length === 0 || !selectedLangs.value[0]?.name) {
       toast.error('您开启了“自动添加任务”，请先至少添加并选择一个运行语言环境和版本')
@@ -321,6 +322,7 @@ async function save() {
   }
 
   try {
+    saving.value = true
     let existingConfig: any = {}
     const rawStr = form.value.unified_config
     if (rawStr) {
@@ -373,14 +375,13 @@ async function save() {
         }
       }
       toast.success(`成功批量更新 ${res.count} 个仓库的配置`)
-    } else if (props.isEdit && form.value.id) {
-      await api.tasks.update(form.value.id, form.value)
-      await notificationConfigRef.value?.saveConfig(form.value.id)
-      toast.success('仓库配置已更新')
     } else {
-      const task = await api.tasks.create(form.value)
-      await notificationConfigRef.value?.saveConfig(task.id)
-      toast.success('仓库配置已保存')
+      const task = props.isEdit && form.value.id
+        ? await api.tasks.update(form.value.id, form.value, props.task)
+        : await api.tasks.create(form.value)
+      const notified = await notificationConfigRef.value?.saveConfig(task.id)
+      if (notified === false) toast.warning('订阅已保存，通知配置未保存')
+      else toast.success('订阅已保存')
     }
     emit('update:open', false)
     emit('saved')
@@ -388,12 +389,14 @@ async function save() {
     toast.error('保存失败', {
       description: error.response?.data?.error || error.response?.data?.message || error.message || '未知错误'
     })
+  } finally {
+    saving.value = false
   }
 }
 </script>
 
 <template>
-  <Dialog :open="open" @update:open="emit('update:open', $event)">
+  <Dialog :open="open" @update:open="!saving && emit('update:open', $event)">
     <DialogContent class="max-w-[95vw] sm:max-w-[700px] xl:max-w-[950px] p-0 overflow-hidden border-none bg-background shadow-2xl transition-all duration-300" style="text-rendering: optimizeLegibility;" @openAutoFocus.prevent @pointerDownOutside.prevent @interactOutside.prevent>
       <div class="flex flex-col max-h-[85vh]">
         <DialogHeader class="px-5 sm:px-6 pr-20 pt-6 pb-2 shrink-0">
@@ -430,7 +433,7 @@ async function save() {
               </div>
               <div class="grid gap-4 pl-3 border-l border-muted">
                 <div class="grid grid-cols-1 sm:grid-cols-4 items-start gap-3">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-bold pt-2">选择仓库</Label>
+                  <Label class="sm:text-right text-sm font-medium pt-2">选择仓库</Label>
                   <div class="sm:col-span-3 space-y-2">
                     <Popover>
                       <PopoverTrigger as-child>
@@ -491,11 +494,11 @@ async function save() {
               <div class="grid gap-4 pl-3 border-l border-muted">
                 <template v-if="!isBatch">
                   <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
-                    <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-bold">任务名称</Label>
+                    <Label class="sm:text-right text-sm font-medium">任务名称</Label>
                     <Input v-model="form.name" placeholder="输入订阅名称" class="sm:col-span-3 h-9 bg-muted/30 border-muted-foreground/20 focus:bg-background transition-all" />
                   </div>
                   <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
-                    <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-bold">任务备注</Label>
+                    <Label class="sm:text-right text-sm font-medium">任务备注</Label>
                     <Input v-model="form.remark" placeholder="输入订阅备注" class="sm:col-span-3 h-9 bg-muted/30 border-muted-foreground/20 focus:bg-background transition-all" />
                   </div>
                 </template>
@@ -513,7 +516,7 @@ async function save() {
 
               <div class="grid gap-4 pl-3 border-l border-muted">
                 <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-bold">源类型</Label>
+                  <Label class="sm:text-right text-sm font-medium">源类型</Label>
                   <div class="sm:col-span-3">
                     <Select :model-value="repoConfig.source_type" @update:model-value="(v: any) => repoConfig.source_type = String(v || 'git')">
                       <SelectTrigger class="h-9 bg-muted/30 border-muted-foreground/20">
@@ -538,7 +541,7 @@ async function save() {
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-bold">源地址</Label>
+                  <Label class="sm:text-right text-sm font-medium">源地址</Label>
                   <div class="sm:col-span-3 relative">
                     <Input v-model="repoConfig.source_url"
                       :placeholder="repoConfig.source_type === 'git' ? 'https://github.com/user/repo.git' : 'https://example.com/file.js'"
@@ -549,7 +552,7 @@ async function save() {
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-bold">目标路径</Label>
+                  <Label class="sm:text-right text-sm font-medium">目标路径</Label>
                   <div class="sm:col-span-3">
                     <DirTreeSelect :model-value="repoConfig.target_path || ''"
                       @update:model-value="v => repoConfig.target_path = v" class="h-9" />
@@ -557,23 +560,23 @@ async function save() {
                 </div>
 
                 <div v-if="repoConfig.source_type === 'git'" class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-medium">目录名定制</Label>
+                  <Label class="sm:text-right text-sm font-medium">目录名定制</Label>
                   <div class="sm:col-span-3 relative">
                     <Input v-model="repoConfig.repo_dir_name" placeholder="留空则默认为 username_reponame 拼接" class="h-9 bg-muted/30 border-muted-foreground/20 focus:bg-background transition-all" autocomplete="off" />
                   </div>
                 </div>
                 <div v-if="repoConfig.source_type === 'git'" class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-medium">分支</Label>
+                  <Label class="sm:text-right text-sm font-medium">分支</Label>
                   <Input v-model="repoConfig.branch" placeholder="main (默认)" class="sm:col-span-3 h-9 bg-muted/30 border-muted-foreground/20 focus:bg-background transition-all" autocomplete="off" />
                 </div>
 
                 <div v-if="repoConfig.source_type === 'git'" class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-medium">稀疏路径</Label>
+                  <Label class="sm:text-right text-sm font-medium">稀疏路径</Label>
                   <Input v-model="repoConfig.sparse_path" placeholder="指定目录或文件 (可选)" class="sm:col-span-3 h-9 bg-muted/30 border-muted-foreground/20 focus:bg-background transition-all" autocomplete="off" />
                 </div>
 
                 <div v-if="repoConfig.source_type === 'git' && repoConfig.sparse_path" class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-medium">下载模式</Label>
+                  <Label class="sm:text-right text-sm font-medium">下载模式</Label>
                   <div class="sm:col-span-3">
                     <div class="flex items-center space-x-2 bg-muted/20 px-3 py-1.5 rounded-full border border-muted-foreground/10 w-fit">
                       <Checkbox id="single-file-sync" v-model="isSingleFile" class="scale-90" />
@@ -583,11 +586,11 @@ async function save() {
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3 mt-4">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-bold">前置脚本</Label>
+                  <Label class="sm:text-right text-sm font-medium">前置脚本</Label>
                   <div class="sm:col-span-3 relative"><Input v-model="form.pre_command" placeholder="同步前运行的指令 (可选)" :class="cn('h-9 bg-muted/20 border-muted-foreground/15 transition-all focus:bg-background/50 pr-10', form.pre_command ? 'font-mono text-sm tracking-tight font-medium' : 'text-[11px] font-normal')" /><Zap class="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground opacity-40 pointer-events-none" /></div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-bold">后置脚本</Label>
+                  <Label class="sm:text-right text-sm font-medium">后置脚本</Label>
                   <div class="sm:col-span-3 relative"><Input v-model="form.post_command" placeholder="同步后运行的指令 (可选)" :class="cn('h-9 bg-muted/20 border-muted-foreground/15 transition-all focus:bg-background/50 pr-10', form.post_command ? 'font-mono text-sm tracking-tight font-medium' : 'text-[11px] font-normal')" /><Zap class="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground opacity-40 pointer-events-none" /></div>
                 </div>
               </div>
@@ -602,7 +605,7 @@ async function save() {
 
               <div class="grid gap-4 pl-3 border-l border-muted">
                 <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-medium">代理配置</Label>
+                  <Label class="sm:text-right text-sm font-medium">代理配置</Label>
                   <div class="sm:col-span-3">
                     <Select :model-value="repoConfig.proxy" @update:model-value="(v: any) => repoConfig.proxy = String(v || 'none')">
                       <SelectTrigger class="h-9 bg-muted/30 border-muted-foreground/20">
@@ -616,12 +619,12 @@ async function save() {
                 </div>
 
                 <div v-if="repoConfig.proxy === 'custom'" class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-medium">代理地址</Label>
+                  <Label class="sm:text-right text-sm font-medium">代理地址</Label>
                   <Input v-model="repoConfig.proxy_url" placeholder="https://your-proxy.com" class="sm:col-span-3 h-9 bg-muted/30 font-mono text-xs border-muted-foreground/20 focus:bg-background transition-all" autocomplete="off" />
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-medium">身份认证</Label>
+                  <Label class="sm:text-right text-sm font-medium">身份认证</Label>
                   <div class="sm:col-span-3 relative">
                     <Input v-model="repoConfig.auth_token" type="password" placeholder="推荐使用 Token 替代密码" class="h-9 bg-muted/30 border-muted-foreground/20 pr-10 text-xs focus:bg-background transition-all" autocomplete="new-password" />
                     <Shield class="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground opacity-40" />
@@ -629,7 +632,7 @@ async function save() {
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-medium">HTTP代理</Label>
+                  <Label class="sm:text-right text-sm font-medium">HTTP代理</Label>
                   <Input v-model="repoConfig.http_proxy" placeholder="http://127.0.0.1:7890" class="sm:col-span-3 h-9 bg-muted/30 font-mono text-xs border-muted-foreground/20 focus:bg-background transition-all" autocomplete="off" />
                 </div>
               </div>
@@ -644,7 +647,7 @@ async function save() {
 
               <div class="grid gap-4 pl-3 border-l border-muted">
                 <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-medium">白名单</Label>
+                  <Label class="sm:text-right text-sm font-medium">白名单</Label>
                   <div class="sm:col-span-3 relative">
                     <Input v-model="repoConfig.whitelist_paths" placeholder="保活路径或脚本关键词 (如: logs/ | jd_ )" class="h-9 bg-muted/30 border-muted-foreground/20 focus:bg-background transition-all" autocomplete="off" />
                     <p class="text-[10px] text-muted-foreground mt-1 px-1 leading-relaxed">请输入脚本筛选白名单关键词或保活路径（支持 *），多个关键词或路径使用竖线(|)或逗号(,)分割</p>
@@ -652,7 +655,7 @@ async function save() {
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-medium">脚本黑名单</Label>
+                  <Label class="sm:text-right text-sm font-medium">脚本黑名单</Label>
                   <div class="sm:col-span-3 relative">
                     <Input v-model="repoConfig.blacklist" placeholder="黑名单关键词 (如: help)" class="h-9 bg-muted/30 border-muted-foreground/20 focus:bg-background transition-all" autocomplete="off" />
                     <p class="text-[10px] text-muted-foreground mt-1 px-1">脚本筛选黑名单关键词，多个关键词竖线(|)分割</p>
@@ -660,7 +663,7 @@ async function save() {
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-medium">依赖文件</Label>
+                  <Label class="sm:text-right text-sm font-medium">依赖文件</Label>
                   <div class="sm:col-span-3 relative">
                     <Input v-model="repoConfig.dependence" placeholder="依赖文件关键词 (如: ccav | notify)" class="h-9 bg-muted/30 border-muted-foreground/20 focus:bg-background transition-all" autocomplete="off" />
                     <p class="text-[10px] text-muted-foreground mt-1 px-1">脚本依赖文件关键词，多个关键词竖线(|)分割</p>
@@ -668,7 +671,7 @@ async function save() {
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-4 items-center gap-3">
-                  <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-medium">文件后缀</Label>
+                  <Label class="sm:text-right text-sm font-medium">文件后缀</Label>
                   <div class="sm:col-span-3 relative">
                     <Input v-model="repoConfig.extensions" placeholder="文件后缀 (如: js | py | sh)" class="h-9 bg-muted/30 border-muted-foreground/20 focus:bg-background transition-all" autocomplete="off" />
                     <p class="text-[10px] text-muted-foreground mt-1 px-1">脚本文件后缀，多个后缀竖线(|)分割</p>
@@ -734,14 +737,13 @@ async function save() {
         </ScrollArea>
 
         <div class="flex items-center justify-between px-6 py-4 bg-muted/30 border-t shrink-0">
-          <div class="text-[10px] text-muted-foreground/40 italic flex flex-col leading-tight select-none pointer-events-none">
-            <span>最后编辑于:</span>
-            <span :title="form.updated_at || ''">{{ isEdit ? (form.updated_at ? formatDateTime(form.updated_at) : '刚才') : '现在' }}</span>
-          </div>
-          <div class="flex gap-3">
-            <Button variant="outline" size="sm" class="hover:bg-muted font-medium text-xs px-6" @click="emit('update:open', false)">取消</Button>
-            <Button size="sm" class="px-6 font-semibold text-xs shadow-lg shadow-primary/20 transition-all hover:scale-105 active:scale-95 bg-primary hover:bg-primary/90" @click="save">
-              确定保存
+          <label v-if="!isBatch" class="flex items-center gap-2 text-sm">
+            <Switch :model-value="form.enabled ?? true" @update:model-value="form.enabled = $event" />启用订阅
+          </label>
+          <div class="ml-auto flex gap-3">
+            <Button variant="outline" size="sm" class="hover:bg-muted font-medium text-xs px-6" :disabled="saving" @click="emit('update:open', false)">取消</Button>
+            <Button size="sm" class="px-5" :disabled="saving" @click="save">
+              {{ saving ? '保存中…' : '确定保存' }}
             </Button>
           </div>
         </div>

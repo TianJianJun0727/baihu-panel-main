@@ -20,6 +20,7 @@ import (
 	"github.com/engigu/baihu-panel/internal/windows"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // SettingsService 接口定义（避免循环依赖）
@@ -49,6 +50,8 @@ type ExecutorService struct {
 }
 
 func (es *ExecutorService) GetScheduler() *executor.Scheduler {
+	es.mu.RLock()
+	defer es.mu.RUnlock()
 	return es.scheduler
 }
 
@@ -77,6 +80,9 @@ func NewExecutorService(
 	es.cronManager = executor.NewCronManager(es.scheduler)
 	es.cronManager.OnTrigger = func(t executor.CronTask) *executor.ExecutionRequest {
 		task := es.taskService.GetTaskByID(t.GetID())
+		if task == nil || !utils.DerefBool(task.Enabled, true) || task.TriggerType != constant.TriggerTypeCron || task.Schedule != t.GetSchedule() {
+			return nil
+		}
 		return es.CreateExecutionRequest(task, executor.TaskTypeCron, nil)
 	}
 
@@ -131,7 +137,7 @@ func (h *ServerSchedulerHandler) OnTaskScheduled(req *executor.ExecutionRequest)
 			Type: constant.EventSchedulerLog,
 			Payload: map[string]interface{}{
 				"title":   "触发任务",
-				"content": fmt.Sprintf("任务 [%s] (#%s) 调度类型: %s\n已成功推入后台调度排队队列等待执行。", req.Name, req.TaskID, req.Type),
+				"content": fmt.Sprintf("任务 [%s] (#%s) 调度类型: %s\n已加入执行队列。", req.Name, req.TaskID, req.Type),
 				"level":   constant.LogLevelInfo,
 			},
 		})
@@ -141,10 +147,12 @@ func (h *ServerSchedulerHandler) OnTaskScheduled(req *executor.ExecutionRequest)
 func (h *ServerSchedulerHandler) OnTaskExecuting(req *executor.ExecutionRequest) (io.Writer, io.Writer, error) {
 	taskID := req.TaskID
 
-	task := h.es.taskService.GetTaskByID(taskID)
-	// 系统任务（无 taskID）不记录数据库日志，直接返回空写入器
-	if task == nil {
+	if taskID == "" {
 		return nil, nil, nil
+	}
+	task := h.es.taskService.GetTaskByID(taskID)
+	if err := validateExecution(task, req); err != nil {
+		return nil, nil, err
 	}
 
 	// 1. 使用预先准备好的脱敏指令创建初始日志记录
@@ -225,6 +233,9 @@ func (h *ServerSchedulerHandler) OnTaskCompleted(req *executor.ExecutionRequest,
 
 	task := h.es.taskService.GetTaskByID(taskID)
 	if task == nil {
+		if tl := GetActiveLog(req.LogID); tl != nil {
+			tl.Close()
+		}
 		return
 	}
 
@@ -401,7 +412,7 @@ func (h *ServerSchedulerHandler) OnTaskFailed(req *executor.ExecutionRequest, er
 
 // HandleTaskRetry 处理任务失败重试逻辑
 func (es *ExecutorService) HandleTaskRetry(task *models.Task, req *executor.ExecutionRequest, isSuccess bool, status string, exitCode int) {
-	if task == nil || req.Type == executor.TaskTypeWebhook {
+	if task == nil || req.Type == executor.TaskTypeWebhook || status == constant.TaskStatusCancelled || req.Metadata.GoID == 0 {
 		return
 	}
 
@@ -412,7 +423,7 @@ func (es *ExecutorService) HandleTaskRetry(task *models.Task, req *executor.Exec
 			retryIndex++
 			logger.Infof("[Executor] 任务 #%s 执行失败/出错，将在 %d 秒后进行第 %d/%d 次重试...", task.ID, task.RetryInterval, retryIndex, task.RetryCount)
 
-			es.scheduler.EnqueueDelayed(time.Duration(task.RetryInterval)*time.Second, func() *executor.ExecutionRequest {
+			es.GetScheduler().EnqueueDelayed(time.Duration(task.RetryInterval)*time.Second, func() *executor.ExecutionRequest {
 				latestTask := es.taskService.GetTaskByID(task.ID)
 				if latestTask == nil || !utils.DerefBool(latestTask.Enabled, true) {
 					return nil
@@ -453,6 +464,22 @@ func (h *LocalTaskHooks) OnHeartbeat(ctx context.Context, logID string, duration
 }
 
 // ExecuteDispatcher 实现任务分发逻辑
+func validateExecution(task *models.Task, req *executor.ExecutionRequest) error {
+	if task == nil {
+		return fmt.Errorf("任务已删除或不可用")
+	}
+	if !utils.DerefBool(task.Enabled, true) {
+		return fmt.Errorf("任务已停用")
+	}
+	if req.Type == executor.TaskTypeWebhook && !task.AcceptsWebhook(req.WebhookHash) {
+		return fmt.Errorf("Webhook 任务已失效")
+	}
+	if req.Type == executor.TaskTypeCron && (task.TriggerType != constant.TriggerTypeCron || task.Schedule == "") {
+		return fmt.Errorf("定时计划已失效")
+	}
+	return nil
+}
+
 func (es *ExecutorService) ExecuteDispatcher(ctx context.Context, req *executor.ExecutionRequest, stdout, stderr io.Writer) (*executor.Result, error) {
 	taskID := req.TaskID
 
@@ -462,12 +489,7 @@ func (es *ExecutorService) ExecuteDispatcher(ctx context.Context, req *executor.
 	req.PostCommand = es.ResolveCommand(req.PostCommand)
 	req.WorkDir = es.ResolvePath(req.WorkDir)
 
-	task := es.taskService.GetTaskByID(taskID)
-	if req.Type == executor.TaskTypeWebhook && !task.AcceptsWebhook(req.WebhookHash) {
-		return nil, fmt.Errorf("Webhook 任务已失效")
-	}
-	// 场景 A：系统底层任务（无 taskID）直接本地原生执行
-	if task == nil {
+	if taskID == "" {
 		return executor.Execute(ctx, executor.Request{
 			Command:     req.Command,
 			PreCommand:  req.PreCommand,
@@ -479,6 +501,10 @@ func (es *ExecutorService) ExecuteDispatcher(ctx context.Context, req *executor.
 		}, stdout, stderr)
 	}
 
+	task := es.taskService.GetTaskByID(taskID)
+	if err := validateExecution(task, req); err != nil {
+		return nil, err
+	}
 	// 重新加载最新的环境变量，满足即时生效的需求
 	es.refreshExecutionRequestEnvs(req, task)
 
@@ -586,7 +612,9 @@ func (es *ExecutorService) loadCronTasks() {
 				// 延迟一点时间再触发，确保系统完全启动
 				time.Sleep(3 * time.Second)
 				logger.Infof("[Executor] 触发开机服务启动任务 #%s: %s", t.ID, t.Name)
-				es.ExecuteTask(t.ID, nil)
+				if latest := es.taskService.GetTaskByID(t.ID); latest != nil && latest.TriggerType == constant.TriggerTypeBaihuStartup {
+					es.ExecuteTask(t.ID, nil)
+				}
 			}(task)
 		} else if task.TriggerType == constant.TriggerTypeCron {
 			if task.Schedule == "" {
@@ -694,20 +722,22 @@ func (es *ExecutorService) CreateExecutionRequest(task *models.Task, triggerType
 	masks = append(masks, utils.GetSystemSecrets()...)
 	maskedCommand := utils.MaskSecrets(command, masks)
 
+	common := task.GetCommonConfig()
 	return &executor.ExecutionRequest{
-		TaskID:        task.ID,
-		Name:          task.Name,
-		Type:          triggerType,
-		Command:       command,
-		MaskedCommand: maskedCommand,
-		PreCommand:    preCommand,
-		PostCommand:   postCommand,
-		WorkDir:       workDir,
-		Envs:          envs,
-		Secrets:       secrets,
-		Timeout:       task.Timeout,
-		Languages:     []map[string]string(task.Languages),
-		UseMise:       useMise,
+		SingleInstance: common == nil || common.Concurrency == 0,
+		TaskID:         task.ID,
+		Name:           task.Name,
+		Type:           triggerType,
+		Command:        command,
+		MaskedCommand:  maskedCommand,
+		PreCommand:     preCommand,
+		PostCommand:    postCommand,
+		WorkDir:        workDir,
+		Envs:           envs,
+		Secrets:        secrets,
+		Timeout:        task.Timeout,
+		Languages:      []map[string]string(task.Languages),
+		UseMise:        useMise,
 		Metadata: executor.ExecutionMetadata{
 			TempFilePath: tempFilePath,
 		},
@@ -739,7 +769,12 @@ func (es *ExecutorService) ExecuteTask(taskID string, extraEnvs []string) *execu
 	}
 
 	req := es.CreateExecutionRequest(task, executor.TaskTypeManual, extraEnvs)
-	es.scheduler.EnqueueOrExecute(req)
+	if err := validateExecution(task, req); err != nil {
+		return &executor.ExecutionResult{TaskID: taskID, Error: err.Error()}
+	}
+	if err := es.GetScheduler().Enqueue(req); err != nil {
+		return &executor.ExecutionResult{TaskID: taskID, Error: err.Error()}
+	}
 
 	return &executor.ExecutionResult{
 		TaskID:    task.ID,
@@ -805,7 +840,7 @@ func (es *ExecutorService) StopTaskExecution(id string) error {
 
 	// 3. 本地任务逻辑
 	logger.Infof("[Executor] 请求停止本地任务 #%s (LogID: %s)", task.ID, taskLog.ID)
-	if es.scheduler.StopLog(taskLog.ID) {
+	if es.GetScheduler().StopLog(taskLog.ID) {
 		return nil
 	}
 
@@ -826,7 +861,7 @@ func (es *ExecutorService) StopTaskExecution(id string) error {
 
 // GetRunningCount 获取正在运行任务数量
 func (es *ExecutorService) GetRunningCount() int {
-	return es.scheduler.GetRunningTaskCount()
+	return es.GetScheduler().GetRunningTaskCount()
 }
 
 // ExecuteCommand executes a shell command with default timeout
@@ -854,7 +889,7 @@ func (es *ExecutorService) ExecuteCommandWithOptions(command string, timeout tim
 		Type:    executor.TaskTypeSystem,
 	}
 
-	res, _ := es.scheduler.ExecuteSync(req)
+	res, _ := es.GetScheduler().ExecuteSync(req)
 
 	// 使用独立锁保存结果
 	// TODO: 适配 ExecutionResult 的转换并保存结果
@@ -957,7 +992,7 @@ func (es *ExecutorService) AddRunningGo(taskID string) (int64, error) {
 	for attempt := 0; attempt < 3; attempt++ {
 		lastErr = database.DB.Transaction(func(tx *gorm.DB) error {
 			var task models.Task
-			res := tx.Where("id = ?", taskID).Limit(1).Find(&task)
+			res := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", taskID).Limit(1).Find(&task)
 			if res.Error != nil || res.RowsAffected == 0 {
 				if res.Error != nil {
 					return res.Error
@@ -1002,7 +1037,7 @@ func (es *ExecutorService) RemoveRunningGo(taskID string, goid int64) {
 	for attempt := 0; attempt < 3; attempt++ {
 		err := database.DB.Transaction(func(tx *gorm.DB) error {
 			var task models.Task
-			res := tx.Where("id = ?", taskID).Limit(1).Find(&task)
+			res := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", taskID).Limit(1).Find(&task)
 			if res.Error != nil || res.RowsAffected == 0 {
 				if res.Error != nil {
 					return res.Error

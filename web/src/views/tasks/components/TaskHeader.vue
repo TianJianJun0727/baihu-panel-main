@@ -46,7 +46,7 @@ function blurActive() {
   <div class="panel-list-heading">
     <div class="shrink-0">
       <h2 class="text-xl sm:text-2xl font-bold tracking-tight">{{ filterType === TASK_TYPE.REPO ? '脚本订阅' : '任务管理' }}</h2>
-      <p class="text-muted-foreground text-sm mt-1">{{ filterType === TASK_TYPE.REPO ? '管理脚本来源和同步计划' : '管理定时、Webhook 和服务启动任务' }}</p>
+      <p class="text-muted-foreground text-sm mt-1">{{ filterType === TASK_TYPE.REPO ? '管理脚本来源和同步计划' : '管理手动、定时、Webhook 和服务启动任务' }}</p>
     </div>
 
     <!-- 右侧操作与筛选 -->
@@ -95,14 +95,14 @@ function blurActive() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" class="w-60 p-1">
-            <DropdownMenuItem class="cursor-pointer gap-2.5 py-2" @select="(e: Event) => { e.preventDefault(); blurActive(); $emit('openCreateTask'); }">
+            <DropdownMenuItem class="cursor-pointer gap-2.5 py-2" @select="() => { blurActive(); $emit('openCreateTask'); }">
               <Terminal class="h-4 w-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.NORMAL]?.color" />
               <div class="flex flex-col min-w-0">
                 <span class="font-medium text-sm leading-none mb-1 whitespace-nowrap">新建脚本任务</span>
-                <span class="text-[11px] text-muted-foreground leading-none whitespace-nowrap">定时、Webhook 或服务启动</span>
+                <span class="text-[11px] text-muted-foreground leading-none whitespace-nowrap">手动、定时、Webhook 或服务启动</span>
               </div>
             </DropdownMenuItem>
-            <DropdownMenuItem class="cursor-pointer gap-2.5 py-2" @select="(e: Event) => { e.preventDefault(); blurActive(); $emit('openCreateRepo'); }">
+            <DropdownMenuItem class="cursor-pointer gap-2.5 py-2" @select="() => { blurActive(); $emit('openCreateRepo'); }">
               <GitBranch class="h-4 w-4 shrink-0" :class="TASK_TYPE_CONFIG[TASK_TYPE.REPO]?.color" />
               <div class="flex flex-col min-w-0">
                 <span class="font-medium text-sm leading-none mb-1 whitespace-nowrap">新建订阅</span>

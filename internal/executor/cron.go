@@ -156,7 +156,7 @@ func (m *CronManager) AddTask(task CronTask) error {
 		} else {
 			m.logger.Infof("[CronManager] 触发计划任务: %s (#%s)", name, taskID)
 			if sched != nil {
-				sched.EnqueueOrExecute(reqBuilder())
+				sched.enqueueScheduled(reqBuilder())
 			}
 		}
 

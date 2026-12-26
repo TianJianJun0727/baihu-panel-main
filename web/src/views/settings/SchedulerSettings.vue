@@ -120,7 +120,7 @@ async function saveSettings() {
         </button>
       </div>
       <p class="rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground leading-relaxed">
-        队列已满时，新任务可能直接执行。如果多个脚本同时启动导致负载过高，可降低并发数或延长启动间隔。
+        队列已满时，手动和定时任务无法入队，Webhook 请求会等待空位。可按需调整队列容量。
       </p>
     </section>
 

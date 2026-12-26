@@ -227,7 +227,14 @@ export const api = {
       return request<TaskListResponse>(`/tasks?${query}`)
     },
     create: (data: Partial<Task>) => request<Task>('/tasks', { method: 'POST', body: JSON.stringify(data) }),
-    update: (id: string, data: Partial<Task>) => request<Task>(`/tasks/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+    updateFlags: (id: string, data: Pick<Partial<Task>, 'enabled' | 'pin_type'>) =>
+      request<Task>(`/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+    update: (id: string, data: Partial<Task>, original?: Partial<Task> | null) => {
+      const changes = { ...data }
+      if (original?.enabled === data.enabled) delete changes.enabled
+      if (original?.pin_type === data.pin_type) delete changes.pin_type
+      return request<Task>(`/tasks/${id}`, { method: 'PUT', body: JSON.stringify(changes) })
+    },
     delete: (id: string, params?: { delete_files?: boolean }) => {
       const query = new URLSearchParams()
       if (params?.delete_files !== undefined) query.set('delete_files', String(params.delete_files))
@@ -247,13 +254,6 @@ export const api = {
         post_command?: string
       }
     }) => request<{ count: number; updated_ids: string[] }>('/tasks/batch-update', { method: 'POST', body: JSON.stringify(data) }),
-    batchDeleteByQuery: (params?: { name?: string, tags?: string, type?: string }) => {
-      const query = new URLSearchParams()
-      if (params?.name) query.append('name', params.name)
-      if (params?.tags) query.append('tags', params.tags)
-      if (params?.type && params.type !== 'all') query.append('type', params.type)
-      return request<{ count: number }>(`/tasks/batch-by-query?${query.toString()}`, { method: 'DELETE' })
-    },
     execute: (id: string) => request<ExecutionResult>(`/execute/task/${id}`, { method: 'POST' }),
     stop: (logID: string) => request(`/tasks/stop/${logID}`, { method: 'POST' }),
     tags: () => request<string[]>('/tasks/tags')
@@ -488,7 +488,7 @@ export const api = {
     getInstallSuggestCmd: (logID: string) => request<{ command: string }>(`/deps/install-suggest-cmd?log_id=${logID}`)
   },
   mise: {
-    list: () => request<MiseLanguage[]>('/mise/ls'),
+    list: async () => (await request<MiseLanguage[] | null>('/mise/ls')) ?? [],
     sync: () => request<void>('/mise/sync', { method: 'POST' }),
     plugins: () => request<string[]>('/mise/plugins'),
     versions: (plugin: string) => request<string[]>(`/mise/versions?plugin=${plugin}`),

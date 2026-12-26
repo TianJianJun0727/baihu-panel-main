@@ -23,10 +23,8 @@ type webhookSettings struct{}
 
 func (webhookSettings) Get(string, string) string { return "" }
 
-func TestWebhook(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("requires POSIX shell")
-	}
+func taskTestRouter(t *testing.T) (*gin.Engine, *TaskController, string) {
+	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("TMPDIR", dir)
 	old, oldDir := database.DB, constant.ScriptsWorkDir
@@ -35,22 +33,77 @@ func TestWebhook(t *testing.T) {
 		t.Fatal(err)
 	}
 	database.DB, constant.ScriptsWorkDir = db, dir
-	defer func() {
+	t.Cleanup(func() {
 		database.DB, constant.ScriptsWorkDir = old, oldDir
 		sql, _ := db.DB()
 		sql.Close()
-	}()
+	})
 	if err = db.AutoMigrate(&models.Task{}, &models.TaskLog{}, &models.DataRelation{}, &models.Setting{}); err != nil {
 		t.Fatal(err)
 	}
 	ts := tasks.NewTaskService()
 	es := tasks.NewExecutorService(ts, tasks.NewTaskLogService(nil), webhookSettings{}, nil)
-	defer es.Stop()
+	t.Cleanup(es.Stop)
 	tc := &TaskController{taskService: ts, executorService: es}
 	r := gin.New()
 	r.POST("/tasks", tc.CreateTask)
+	r.PUT("/tasks/:id", tc.UpdateTask)
+	r.PATCH("/tasks/:id", tc.ToggleTask)
 	r.POST("/tasks/:id/webhook-secret", tc.RotateWebhookSecret)
 	r.POST("/webhook/tasks/:id/trigger", tc.TriggerWebhook)
+	return r, tc, dir
+}
+
+func TestTaskEdits(t *testing.T) {
+	r, tc, _ := taskTestRouter(t)
+	es := tc.executorService
+	write := func(method, path, body string, want int) models.Task {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("%s: got %d want %d: %s", method, w.Code, want, w.Body.String())
+		}
+		var response struct{ Data models.Task }
+		if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		return response.Data
+	}
+	write("POST", "/tasks", `{"name":"bad","command":"true","trigger_type":"other"}`, 400)
+	task := write("POST", "/tasks", `{"name":"first","command":"echo original","enabled":false,"schedule":"0 0 0 1 1 *"}`, 200)
+	if task.ID == "" || task.Enabled == nil || *task.Enabled || es.GetScheduledCount() != 0 {
+		t.Fatalf("disabled task scheduled: %+v", task)
+	}
+	path := "/tasks/" + task.ID
+	write("PUT", path, `{"name":"first","command":"  "}`, 400)
+	write("PUT", path, `{"name":"first","command":"echo updated","enabled":true}`, 200)
+	pinned := write("PATCH", path, `{"pin_type":"top"}`, 200)
+	if pinned.Command != "echo updated" || pinned.PinType != "top" || pinned.Enabled == nil || !*pinned.Enabled {
+		t.Fatalf("pin overwrote task: %+v", pinned)
+	}
+	edited := write("PUT", path, `{"name":"first","command":"echo again"}`, 200)
+	if edited.PinType != "top" || edited.Enabled == nil || !*edited.Enabled {
+		t.Fatal("edit reset flags")
+	}
+	write("PATCH", path, `{"pin_type":"other"}`, 400)
+
+	// 测试库没有标签存储表，关联写入失败时命令也应回滚。
+	write("PUT", path, `{"name":"first","command":"echo rollback","tags":"missing"}`, 500)
+	if saved := tc.taskService.GetTaskByID(task.ID); saved == nil || saved.Command != "echo again" {
+		t.Fatalf("partial update: %+v", saved)
+	}
+}
+
+func TestWebhook(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires POSIX shell")
+	}
+	r, tc, dir := taskTestRouter(t)
+	es, db := tc.executorService, database.DB
+	var err error
 	post := func(path, body, header, value string, want int) string {
 		t.Helper()
 		req := httptest.NewRequest("POST", path, strings.NewReader(body))

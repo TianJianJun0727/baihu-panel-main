@@ -183,12 +183,12 @@ function getShortLangName(name: string): string {
         </div>
       </span>
 
-      <span class="w-24 shrink-0 flex justify-center">
+      <span class="w-28 shrink-0 flex justify-center">
         <Button
           v-if="isConcurrencyLimited(task) && task.running_status === 'running'"
           variant="ghost"
           size="icon"
-          class="h-6 w-6 text-destructive hover:text-destructive hover:bg-destructive/10"
+          class="size-7 text-destructive hover:text-destructive hover:bg-destructive/10"
           title="停止运行"
           @click="$emit('stop', task.id)"
           :disabled="stoppingTaskId === task.id"
@@ -201,19 +201,19 @@ function getShortLangName(name: string): string {
           variant="ghost"
           size="icon"
           class="h-6 w-6"
-          title="执行任务"
+          :title="!task.enabled ? '任务已停用' : task.running_status === 'queued' ? '排队中' : '执行任务'"
           @click="$emit('run', task.id)"
-          :disabled="executingTaskId === task.id"
+          :disabled="!task.enabled || !!executingTaskId || task.running_status === 'queued'"
         >
           <Loader2 v-if="executingTaskId === task.id" class="h-3 w-3 animate-spin" />
           <Play v-else class="h-3 w-3" />
         </Button>
-        <Button variant="ghost" size="icon" class="h-6 w-6" @click="$emit('viewLogs', task.id)"><ScrollText class="h-3 w-3" /></Button>
-        <Button variant="ghost" size="icon" class="h-6 w-6" @click="$emit('edit', task)"><Pencil class="h-3 w-3" /></Button>
+        <Button variant="ghost" size="icon" title="查看执行日志" class="size-7" @click="$emit('viewLogs', task.id)"><ScrollText class="h-3 w-3" /></Button>
+        <Button variant="ghost" size="icon" title="编辑" class="size-7" @click="$emit('edit', task)"><Pencil class="h-3 w-3" /></Button>
 
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
-            <Button variant="ghost" size="icon" class="h-6 w-6"><MoreHorizontal class="h-3 w-3" /></Button>
+            <Button variant="ghost" size="icon" title="更多操作" class="size-7"><MoreHorizontal class="h-3 w-3" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" class="w-32">
             <DropdownMenuItem @click="$emit('togglePin', task)">
@@ -327,7 +327,7 @@ function getShortLangName(name: string): string {
             size="sm"
             class="h-7 text-xs px-2"
             @click="$emit('run', task.id)"
-            :disabled="executingTaskId === task.id"
+            :disabled="!task.enabled || !!executingTaskId || task.running_status === 'queued'"
           >
             <Play class="h-3 w-3 mr-1" /> 执行
           </Button>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -39,11 +39,20 @@ const currentChannelName = computed(() => {
   return currentChannel.value ? currentChannel.value.name : '已配置渠道'
 })
 
+const ready = ref(false)
+const failed = ref(false)
+const changed = ref(false)
+watch([notifyWayId, notifyOnSuccess, notifyOnFailure, notifyOnTimeout, notifyIncludeLog, notifyLogLimit, customVars], () => {
+  if (ready.value) changed.value = true
+}, { deep: true, flush: 'sync' })
+
 onMounted(async () => {
   try {
-    notifyChannels.value = await api.notify.getChannels()
+    const [channels] = await Promise.all([api.notify.getChannels(), loadConfig(props.taskId)])
+    notifyChannels.value = channels
+    ready.value = true
   } catch (e) {
-    console.error('Fetch channels failed', e)
+    failed.value = true
   }
 })
 
@@ -63,45 +72,42 @@ async function loadConfig(taskId?: string) {
     return
   }
 
-  try {
-    const allBindings = await api.notify.getBindings()
-    const taskBindings = allBindings.filter(b => b.data_id === taskId && b.type === 'task')
+  const allBindings = await api.notify.getBindings()
+  const taskBindings = allBindings.filter(b => b.data_id === taskId && b.type === 'task')
 
-    if (taskBindings.length > 0 && taskBindings[0]) {
-      notifyWayId.value = taskBindings[0].way_id || 'none'
-      
-      // 直接设置，无需 setTimeout，内部已经安全了
-      notifyOnSuccess.value = taskBindings.some(b => b.event === 'task_success')
-      notifyOnFailure.value = taskBindings.some(b => b.event === 'task_failed')
-      notifyOnTimeout.value = taskBindings.some(b => b.event === 'task_timeout')
-      
-      const extraBinding = taskBindings.find(b => b.extra && b.extra !== '')
-      if (extraBinding && extraBinding.extra) {
-        try {
-          const extra = JSON.parse(extraBinding.extra)
-          notifyIncludeLog.value = !!extra.enable_log
-          notifyLogLimit.value = extra.log_limit || 1000
-          customVars.value = Array.isArray(extra.custom_vars) ? extra.custom_vars : []
-        } catch {
-          notifyIncludeLog.value = false
-          notifyLogLimit.value = 1000
-          customVars.value = []
-        }
-      } else {
+  if (taskBindings.length > 0 && taskBindings[0]) {
+    notifyWayId.value = taskBindings[0].way_id || 'none'
+
+    // 直接设置，无需 setTimeout，内部已经安全了
+    notifyOnSuccess.value = taskBindings.some(b => b.event === 'task_success')
+    notifyOnFailure.value = taskBindings.some(b => b.event === 'task_failed')
+    notifyOnTimeout.value = taskBindings.some(b => b.event === 'task_timeout')
+
+    const extraBinding = taskBindings.find(b => b.extra && b.extra !== '')
+    if (extraBinding && extraBinding.extra) {
+      try {
+        const extra = JSON.parse(extraBinding.extra)
+        notifyIncludeLog.value = !!extra.enable_log
+        notifyLogLimit.value = extra.log_limit || 1000
+        customVars.value = Array.isArray(extra.custom_vars) ? extra.custom_vars : []
+      } catch {
         notifyIncludeLog.value = false
         notifyLogLimit.value = 1000
         customVars.value = []
       }
     } else {
-      resetConfig()
+      notifyIncludeLog.value = false
+      notifyLogLimit.value = 1000
+      customVars.value = []
     }
-  } catch (e) {
-    console.error('Load notifications failed', e)
+  } else {
     resetConfig()
   }
+
 }
 
 async function saveConfig(taskId: string) {
+  if (!ready.value || !changed.value) return true
   try {
     const bindings: Partial<NotifyBinding>[] = []
 
@@ -138,13 +144,13 @@ async function saveConfig(taskId: string) {
       data_id: taskId,
       bindings: bindings
     })
-  } catch (e) {
-    console.error('Save notifications failed', e)
+    return true
+  } catch {
+    return false
   }
 }
 
 defineExpose({
-  loadConfig,
   saveConfig
 })
 </script>
@@ -156,7 +162,9 @@ defineExpose({
       <h3 class="text-sm font-bold text-foreground/90">通知配置</h3>
     </div>
 
-    <div class="grid gap-5 pl-3 border-l border-muted">
+    <p v-if="failed" class="text-sm text-muted-foreground">通知配置加载失败，保存时将保留原配置。</p>
+    <p v-else-if="!ready" class="text-sm text-muted-foreground">正在加载通知配置…</p>
+    <div v-else class="grid gap-5">
 
       <!-- 通知渠道 (通栏左文右控卡片) -->
       <div class="grid grid-cols-1 sm:grid-cols-4 items-start gap-3">

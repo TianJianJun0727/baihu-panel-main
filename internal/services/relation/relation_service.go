@@ -6,6 +6,7 @@ import (
 	"github.com/engigu/baihu-panel/internal/database"
 	"github.com/engigu/baihu-panel/internal/models"
 	"github.com/rs/xid"
+	"gorm.io/gorm"
 )
 
 type DataRelationService struct{}
@@ -14,9 +15,15 @@ var DataRelation = &DataRelationService{}
 
 // SaveTags 保存带有 Storage (文本标签) 的关系映射
 func (s *DataRelationService) SaveTags(dataID string, relType string, tagsStr string) {
-	database.DB.Where("data_id = ? AND type = ?", dataID, relType).Delete(&models.DataRelation{})
+	_ = s.SaveTagsTx(database.DB, dataID, relType, tagsStr)
+}
+
+func (s *DataRelationService) SaveTagsTx(tx *gorm.DB, dataID string, relType string, tagsStr string) error {
+	if err := tx.Where("data_id = ? AND type = ?", dataID, relType).Delete(&models.DataRelation{}).Error; err != nil {
+		return err
+	}
 	if tagsStr == "" {
-		return
+		return nil
 	}
 	tags := strings.Split(tagsStr, ",")
 	for _, tag := range tags {
@@ -25,7 +32,10 @@ func (s *DataRelationService) SaveTags(dataID string, relType string, tagsStr st
 			continue
 		}
 		var storage models.DataStorage
-		res := database.DB.Where("type = ? AND name = ?", relType, tag).Limit(1).Find(&storage)
+		res := tx.Where("type = ? AND name = ?", relType, tag).Limit(1).Find(&storage)
+		if res.Error != nil {
+			return res.Error
+		}
 		if res.RowsAffected == 0 {
 			storage = models.DataStorage{
 				ID:        xid.New().String(),
@@ -34,7 +44,9 @@ func (s *DataRelationService) SaveTags(dataID string, relType string, tagsStr st
 				CreatedAt: models.Now(),
 				UpdatedAt: models.Now(),
 			}
-			database.DB.Create(&storage)
+			if err := tx.Create(&storage).Error; err != nil {
+				return err
+			}
 		}
 		relation := models.DataRelation{
 			ID:        xid.New().String(),
@@ -44,8 +56,11 @@ func (s *DataRelationService) SaveTags(dataID string, relType string, tagsStr st
 			CreatedAt: models.Now(),
 			UpdatedAt: models.Now(),
 		}
-		database.DB.Create(&relation)
+		if err := tx.Create(&relation).Error; err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
 // LoadTags 加载带有 Storage (文本标签) 的映射，返回 map[DataID][]TagName
@@ -84,9 +99,15 @@ func (s *DataRelationService) LoadTags(dataIDs []string, relType string) map[str
 
 // SaveRelations 保存单纯的关系映射 (例如 ID关联)
 func (s *DataRelationService) SaveRelations(dataID string, relType string, relateIDsStr string) {
-	database.DB.Where("data_id = ? AND type = ?", dataID, relType).Delete(&models.DataRelation{})
+	_ = s.SaveRelationsTx(database.DB, dataID, relType, relateIDsStr)
+}
+
+func (s *DataRelationService) SaveRelationsTx(tx *gorm.DB, dataID string, relType string, relateIDsStr string) error {
+	if err := tx.Where("data_id = ? AND type = ?", dataID, relType).Delete(&models.DataRelation{}).Error; err != nil {
+		return err
+	}
 	if relateIDsStr == "" {
-		return
+		return nil
 	}
 	ids := strings.Split(relateIDsStr, ",")
 	for _, relateID := range ids {
@@ -102,8 +123,11 @@ func (s *DataRelationService) SaveRelations(dataID string, relType string, relat
 			CreatedAt: models.Now(),
 			UpdatedAt: models.Now(),
 		}
-		database.DB.Create(&relation)
+		if err := tx.Create(&relation).Error; err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
 // LoadRelations 加载单纯的关系映射，返回 map[DataID][]RelateID
@@ -194,4 +218,3 @@ func (s *DataRelationService) GetAllTags(relType string) ([]string, error) {
 	}
 	return tags, nil
 }
-

@@ -130,6 +130,7 @@ func registerTaskRoutes(g *gin.RouterGroup, c *Controllers) {
 		tasks.GET("", c.Task.GetTasks)
 		tasks.GET("/:id", c.Task.GetTask)
 		tasks.PUT("/:id", c.Task.UpdateTask)
+		tasks.PATCH("/:id", c.Task.ToggleTask)
 		tasks.DELETE("/:id", c.Task.DeleteTask)
 		tasks.POST("/batch-delete", c.Task.BatchDeleteTasks)
 		tasks.POST("/batch-update", c.Task.BatchUpdateTasks)

@@ -8,6 +8,7 @@ import (
 
 // TaskCreateReq 任务创建请求
 type TaskCreateReq struct {
+	Enabled       *bool                `json:"enabled"`
 	Name          string               `json:"name" binding:"required" example:"测试任务"`
 	Remark        string               `json:"remark" example:"备注信息"`
 	Command       string               `json:"command" example:"echo 'Hello World'"`
@@ -17,16 +18,16 @@ type TaskCreateReq struct {
 	Type          string               `json:"type" binding:"omitempty,oneof=task repo" example:"repo"` // 可以是 common, repo 等
 	UnifiedConfig string               `json:"unified_config" swaggertype:"string"`
 	Schedule      string               `json:"schedule" example:"0 0 * * *"`
-	Timeout       int                  `json:"timeout" example:"3600"`
+	Timeout       int                  `json:"timeout" binding:"min=0" example:"3600"`
 	WorkDir       string               `json:"work_dir" example:"/tmp"`
 	CleanConfig   string               `json:"clean_config" example:"true"`
 	Envs          string               `json:"envs" example:"{\"ENV_VAR\":\"value\"}"`
 	Languages     models.TaskLanguages `json:"languages"`
 	WebhookDelay  int                  `json:"webhook_delay" binding:"min=0,max=86400"`
-	TriggerType   string               `json:"trigger_type" example:"cron"`
-	RetryCount    int                  `json:"retry_count" example:"3"`
-	RetryInterval int                  `json:"retry_interval" example:"60"`
-	RandomRange   int                  `json:"random_range" example:"10"`
+	TriggerType   string               `json:"trigger_type" binding:"omitempty,oneof=cron webhook baihu_startup" example:"cron"`
+	RetryCount    int                  `json:"retry_count" binding:"min=0" example:"3"`
+	RetryInterval int                  `json:"retry_interval" binding:"min=0" example:"60"`
+	RandomRange   int                  `json:"random_range" binding:"min=0" example:"10"`
 	PinType       string               `json:"pin_type" example:"time"`
 }
 
@@ -56,17 +57,17 @@ type TaskUpdateReq struct {
 	Type          string               `json:"type" binding:"omitempty,oneof=task repo" example:"repo"`
 	UnifiedConfig string               `json:"unified_config" swaggertype:"string"`
 	Schedule      string               `json:"schedule" example:"0 0 * * *"`
-	Timeout       int                  `json:"timeout" example:"3600"`
+	Timeout       int                  `json:"timeout" binding:"min=0" example:"3600"`
 	WorkDir       string               `json:"work_dir" example:"/tmp"`
 	CleanConfig   string               `json:"clean_config" example:"true"`
 	Envs          string               `json:"envs" example:"{\"ENV_VAR\":\"value\"}"`
-	Enabled       bool                 `json:"enabled" example:"true"`
+	Enabled       *bool                `json:"enabled" example:"true"`
 	Languages     models.TaskLanguages `json:"languages"`
 	WebhookDelay  int                  `json:"webhook_delay" binding:"min=0,max=86400"`
-	TriggerType   string               `json:"trigger_type" example:"cron"`
-	RetryCount    int                  `json:"retry_count" example:"3"`
-	RetryInterval int                  `json:"retry_interval" example:"60"`
-	RandomRange   int                  `json:"random_range" example:"10"`
+	TriggerType   string               `json:"trigger_type" binding:"omitempty,oneof=cron webhook baihu_startup" example:"cron"`
+	RetryCount    int                  `json:"retry_count" binding:"min=0" example:"3"`
+	RetryInterval int                  `json:"retry_interval" binding:"min=0" example:"60"`
+	RandomRange   int                  `json:"random_range" binding:"min=0" example:"10"`
 	PinType       string               `json:"pin_type" example:"time"`
 }
 

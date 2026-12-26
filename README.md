@@ -2,7 +2,7 @@
 
 基于 [engigu/baihu-panel](https://github.com/engigu/baihu-panel) 的 Go 单机分支。所有任务仅在本机运行，移除了 AI/MCP、应用安装、远程执行和互联管理。
 
-在「任务管理」中创建脚本任务，选择定时、Webhook 或服务启动触发。Webhook 支持延迟 0 到 86400 秒，详见[任务配置和调用示例](docs/guide/tasks.md)。在「环境变量」中管理普通变量和加密变量。
+在「任务管理」中创建脚本任务，选择定时、Webhook、服务启动或仅手动触发。Webhook 支持延迟 0 到 86400 秒，详见[任务配置和调用示例](docs/guide/tasks.md)。在「环境变量」中管理普通变量和加密变量。
 
 ## 多人使用
 

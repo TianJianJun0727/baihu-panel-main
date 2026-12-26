@@ -99,8 +99,13 @@ const displayLogContent = computed(() => {
   return decompressFromBase64(logContent.value)
 })
 
-async function loadTasks() {
-  loading.value = true
+let listVersion = 0
+let statusTimer: ReturnType<typeof setTimeout> | undefined
+
+async function loadTasks(silent = false) {
+  clearTimeout(statusTimer)
+  const version = ++listVersion
+  loading.value = !silent
   try {
     const res = await api.tasks.list({
       page: currentPage.value,
@@ -113,12 +118,18 @@ async function loadTasks() {
       sort_by: sortBy.value || undefined,
       order: order.value || undefined
     })
+    if (version !== listVersion) return
     tasks.value = res.data
     total.value = res.total
+    if (tasks.value.some(t => ['queued', 'running'].includes(t.running_status || ''))) {
+      statusTimer = setTimeout(() => loadTasks(true), 3000)
+    }
   } catch {
     toast.error('加载任务失败')
   } finally {
-    loading.value = false
+    if (version === listVersion) {
+      loading.value = false
+    }
   }
 }
 
@@ -283,7 +294,7 @@ function confirmDelete(id: string) {
 }
 
 function confirmBatchDelete() {
-  if (total.value === 0 && selectedCount.value === 0) return
+  if (!selectedCount.value) return
   showBatchDeleteDialog.value = true
 }
 
@@ -291,8 +302,8 @@ async function deleteTask(deleteFiles: boolean) {
   if (!deleteTaskId.value || isDeleting.value) return
   isDeleting.value = true
   try {
-      await api.tasks.delete(deleteTaskId.value, { delete_files: deleteFiles })
-      toast.success('任务已删除')
+    await api.tasks.delete(deleteTaskId.value, { delete_files: deleteFiles })
+    toast.success('任务已删除')
     await loadTasks()
     showDeleteDialog.value = false
     deleteTaskId.value = null
@@ -304,21 +315,12 @@ async function deleteTask(deleteFiles: boolean) {
 }
 
 async function batchDeleteTasks() {
-  if (isDeleting.value) return
+  if (isDeleting.value || !selectedCount.value) return
   isDeleting.value = true
   try {
-    if (selectedCount.value > 0) {
-      const res = await api.tasks.batchDelete(selectedIds.value)
-      toast.success(`成功删除选中的 ${res.count} 个任务`)
-      clearSelection()
-    } else {
-      const res = await api.tasks.batchDeleteByQuery({
-        name: filterName.value || undefined,
-        tags: filterTags.value || undefined,
-        type: filterType.value === 'all' ? undefined : filterType.value,
-      })
-      toast.success(`成功删除 ${res.count} 个任务`)
-    }
+    const res = await api.tasks.batchDelete(selectedIds.value)
+    toast.success(`已删除 ${res.count} 个任务`)
+    clearSelection()
     await loadTasks()
     showBatchDeleteDialog.value = false
   } catch {
@@ -330,16 +332,12 @@ async function batchDeleteTasks() {
 
 async function batchToggleTasks(enabled: boolean) {
   if (selectedCount.value === 0) return
-  try {
-    await Promise.all(
-      selectedItems.value.map(t => api.tasks.update(t.id, { ...t, enabled }))
-    )
-    toast.success(enabled ? `已启用选中的 ${selectedCount.value} 个任务` : `已禁用选中的 ${selectedCount.value} 个任务`)
-    clearSelection()
-    loadTasks()
-  } catch {
-    toast.error('批量更新状态失败')
-  }
+  const results = await Promise.allSettled(selectedIds.value.map(id => api.tasks.updateFlags(id, { enabled })))
+  const failures = results.filter(result => result.status === 'rejected').length
+  if (failures) toast.error(`${failures} 个任务更新失败，共 ${results.length} 个`)
+  else toast.success(`已${enabled ? '启用' : '停用'} ${results.length} 个任务`)
+  clearSelection()
+  await loadTasks()
 }
 
 function openBatchSettings(isQuery: boolean = false) {
@@ -373,7 +371,12 @@ async function runTask(id: string) {
   executingTaskId.value = id
   try {
     const res = await api.tasks.execute(id)
-    toast.success('执行指令已发送')
+    if (!res.success) {
+      toast.error(res.error || '任务未能加入队列')
+      return
+    }
+    toast.success('任务已加入队列')
+    void loadTasks()
     if (res.log_id) {
       viewLogs(id, res.log_id)
     }
@@ -386,8 +389,8 @@ async function runTask(id: string) {
 
 async function toggleTask(task: Task, enabled: boolean) {
   try {
-    await api.tasks.update(task.id, { ...task, enabled })
-    toast.success(enabled ? '任务已启用' : '任务已禁用')
+    await api.tasks.updateFlags(task.id, { enabled })
+    toast.success(enabled ? '任务已启用' : '任务已停用')
     loadTasks()
   } catch {
     toast.error('操作失败')
@@ -397,7 +400,7 @@ async function toggleTask(task: Task, enabled: boolean) {
 async function togglePin(task: Task) {
   const newType = task.pin_type === 'top' ? 'none' : 'top'
   try {
-    await api.tasks.update(task.id, { ...task, pin_type: newType })
+    await api.tasks.updateFlags(task.id, { pin_type: newType })
     toast.success(newType === 'top' ? '已置顶任务' : '已取消置顶')
     loadTasks()
   } catch {
@@ -448,6 +451,9 @@ watch(showLogViewer, (val) => {
 })
 
 onUnmounted(() => {
+  listVersion++
+  if (searchTimer) clearTimeout(searchTimer)
+  clearTimeout(statusTimer)
   cleanupLogSocket()
   cleanupDurationTimer()
 })
@@ -487,8 +493,8 @@ async function viewLogs(taskId: string, logId?: string) {
         end_time: '-'
       } as TaskLog
       logContent.value = ''
-      logEmptyTitle.value = '该任务暂无执行记录'
-      logEmptyDesc.value = '此任务尚未被触发执行，目前没有任何运行日志产生。'
+      logEmptyTitle.value = '暂无执行记录'
+      logEmptyDesc.value = ''
       showLogViewer.value = true
       return
     }
@@ -620,7 +626,7 @@ onMounted(() => {
 useEventBus(['task_running', 'task_queued', 'task_success', 'task_failed', 'task_timeout', 'task_cancelled'], (payload) => {
   const task = tasks.value.find(t => t.id === payload.task_id)
   if (task) task.running_status = payload.status
-  if (selectedLog.value && (selectedLog.value.id === payload.log_id || selectedLog.value.task_id === payload.task_id)) {
+  if (selectedLog.value && payload.log_id && selectedLog.value.id === payload.log_id) {
     selectedLog.value = {
       ...selectedLog.value,
       status: payload.status,
@@ -637,6 +643,7 @@ useEventBus(['task_running', 'task_queued', 'task_success', 'task_failed', 'task
 
 
 watch(() => route.query.enabled, (newVal: any) => {
+  clearSelection()
   filterEnabled.value = newVal !== undefined ? String(newVal) : undefined
   currentPage.value = 1
   loadTasks()
@@ -668,6 +675,10 @@ watch(() => route.query.type, (newVal: any) => {
       @open-create-repo="openCreateRepo"
     />
 
+    <div v-if="filterEnabled !== undefined" class="flex items-center gap-2 text-sm">
+      <span>{{ ['1', 'true'].includes(filterEnabled) ? '仅显示已启用任务' : '仅显示已停用任务' }}</span>
+      <Button variant="link" size="sm" @click="router.replace({ query: { ...route.query, enabled: undefined } })">清除筛选</Button>
+    </div>
     <!-- 列表主体容器 -->
     <TaskList
       :tasks="tasks"
@@ -709,12 +720,7 @@ watch(() => route.query.type, (newVal: any) => {
       <template #empty>
         <span v-if="loading">正在加载任务…</span>
         <span v-else-if="filterName || filterTags || filterEnabled !== undefined">没有匹配的任务</span>
-        <div v-else class="space-y-3">
-          <p>{{ filterType === TASK_TYPE.REPO ? '还没有脚本订阅' : '还没有脚本任务' }}</p>
-          <button class="text-foreground font-medium hover:underline" @click="filterType === TASK_TYPE.REPO ? openCreateRepo() : openCreate()">
-            {{ filterType === TASK_TYPE.REPO ? '新建订阅' : '新建脚本任务' }}
-          </button>
-        </div>
+        <span v-else>{{ filterType === TASK_TYPE.REPO ? '暂无订阅' : '暂无任务' }}</span>
       </template>
     </TaskList>
 
@@ -744,7 +750,7 @@ watch(() => route.query.type, (newVal: any) => {
     />
 
     <!-- 普通任务弹窗 -->
-    <TaskDialog v-model:open="showTaskDialog" :task="editingTask" :is-edit="isEdit" :is-batch="showBatchUpdateDialog" @saved="loadTasks" />
+    <TaskDialog v-model:open="showTaskDialog" :task="editingTask" :is-edit="isEdit" @saved="loadTasks" />
 
 
     <!-- 脚本订阅弹窗 -->

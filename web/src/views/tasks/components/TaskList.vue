@@ -130,7 +130,7 @@ const emit = defineEmits<{
         <ArrowUp v-else-if="order === 'asc'" class="h-3 w-3 text-primary shrink-0" />
         <ArrowDown v-else class="h-3 w-3 text-primary shrink-0" />
       </span>
-      <span class="w-20 lg:w-24 shrink-0 text-center whitespace-nowrap">操作</span>
+      <span class="w-28 shrink-0 text-center whitespace-nowrap">操作</span>
     </div>
 
     <!-- 列表数据 -->

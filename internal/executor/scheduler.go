@@ -37,7 +37,6 @@ type SchedulerConfig struct {
 	QueueSize    int           // 队列大小
 	RateInterval time.Duration // 速率限制间隔
 	Verbose      bool          // 是否开启详细日志
-	StrictQueue  bool          // 是否开启严格排队（满时拒绝执行，不降级直接执行）
 }
 
 // TaskType 任务类型
@@ -64,6 +63,8 @@ const (
 
 // ExecutionRequest 执行请求（标准接口）
 type ExecutionRequest struct {
+	SingleInstance bool
+
 	started       chan struct{}
 	done          chan struct{}
 	WebhookHash   string              `json:"-"`
@@ -198,7 +199,8 @@ type Scheduler struct {
 	wg           sync.WaitGroup
 	mu           sync.RWMutex
 	logger       SchedulerLogger
-	runningTasks map[string]context.CancelFunc // 记录运行中的任务，用于停止 (TaskID -> CancelFunc)
+	runningTasks map[*ExecutionRequest]context.CancelFunc
+	pending      map[string]int
 	runningExecs map[string]context.CancelFunc // 记录运行中的执行，用于停止 (LogID -> CancelFunc)
 
 	workers  []WorkerStatus
@@ -243,7 +245,7 @@ func NewScheduler(config SchedulerConfig, handler SchedulerEventHandler) *Schedu
 		rateLimiter:  time.NewTicker(config.RateInterval),
 		stopCh:       make(chan struct{}),
 		logger:       &DefaultLogger{},
-		runningTasks: make(map[string]context.CancelFunc),
+		runningTasks: make(map[*ExecutionRequest]context.CancelFunc), pending: make(map[string]int),
 		runningExecs: make(map[string]context.CancelFunc),
 		workers:      make([]WorkerStatus, config.WorkerCount),
 	}
@@ -301,15 +303,47 @@ func (s *Scheduler) Stop() {
 
 // Enqueue 将任务加入队列
 func (s *Scheduler) Enqueue(req *ExecutionRequest) error {
+	if req == nil {
+		return fmt.Errorf("任务已失效")
+	}
+	s.mu.Lock()
+	select {
+	case <-s.stopCh:
+		s.mu.Unlock()
+		return fmt.Errorf("调度器已停止")
+	default:
+	}
+	if req.SingleInstance && s.pending[req.TaskID] > 0 {
+		s.mu.Unlock()
+		return fmt.Errorf("任务已在队列中或正在运行")
+	}
 	select {
 	case s.taskQueue <- req:
+		s.pending[req.TaskID]++
+		s.mu.Unlock()
 		if s.handler != nil {
 			s.handler.OnTaskScheduled(req)
 		}
 		return nil
 	default:
-		// 队列满，返回错误
+		s.mu.Unlock()
 		return fmt.Errorf("任务队列已满")
+	}
+}
+
+func (s *Scheduler) IsPending(id string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.pending[id] > 0
+}
+
+func (s *Scheduler) finishPending(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pending[id] <= 1 {
+		delete(s.pending, id)
+	} else {
+		s.pending[id]--
 	}
 }
 
@@ -336,24 +370,11 @@ func (s *Scheduler) EnqueueAndWait(req *ExecutionRequest) error {
 	}
 }
 
-// EnqueueOrExecute 将任务加入队列，如果队列满则直接执行
-func (s *Scheduler) EnqueueOrExecute(req *ExecutionRequest) {
-	select {
-	case s.taskQueue <- req:
-		// 成功入队
-		if s.handler != nil {
-			s.handler.OnTaskScheduled(req)
-		}
-	default:
-		if s.config.StrictQueue {
-			s.logger.Errorf("[Scheduler] 任务队列已满，拒绝执行任务 %s", req.TaskID)
-			if s.handler != nil {
-				s.handler.OnTaskFailed(req, fmt.Errorf("任务队列已满，拒绝执行"))
-			}
-		} else {
-			// 队列满，直接执行（降级处理）
-			s.logger.Warnf("[Scheduler] 任务队列已满，直接执行任务 %s", req.TaskID)
-			go s.executeTask(req)
+// 定时与延迟任务没有同步调用方，拒绝原因写入调度日志。
+func (s *Scheduler) enqueueScheduled(req *ExecutionRequest) {
+	if req != nil {
+		if err := s.Enqueue(req); err != nil {
+			s.logger.Warnf("[Scheduler] 任务 %s 未入队: %v", req.TaskID, err)
 		}
 	}
 }
@@ -364,7 +385,7 @@ func (s *Scheduler) EnqueueDelayed(delay time.Duration, reqBuilder func() *Execu
 		select {
 		case <-time.After(delay):
 			if req := reqBuilder(); req != nil {
-				s.EnqueueOrExecute(req)
+				s.enqueueScheduled(req)
 			}
 		case <-s.stopCh:
 			// 调度器停止时取消延迟投递
@@ -388,6 +409,9 @@ func (s *Scheduler) worker(id int) {
 			return
 		case req := <-s.taskQueue:
 			func() {
+				if req.started == nil {
+					defer s.finishPending(req.TaskID)
+				}
 				defer func() {
 					if r := recover(); r != nil {
 						s.logger.Errorf("[Scheduler] Worker %d panic while processing task %s: %v", id, req.TaskID, r)
@@ -536,7 +560,7 @@ func (s *Scheduler) executeTask(req *ExecutionRequest) (*ExecutionResult, error)
 
 	// 注册到运行中任务
 	s.mu.Lock()
-	s.runningTasks[req.TaskID] = cancel
+	s.runningTasks[req] = cancel
 	if req.LogID != "" {
 		s.runningExecs[req.LogID] = cancel
 	}
@@ -544,7 +568,7 @@ func (s *Scheduler) executeTask(req *ExecutionRequest) (*ExecutionResult, error)
 
 	defer func() {
 		s.mu.Lock()
-		delete(s.runningTasks, req.TaskID)
+		delete(s.runningTasks, req)
 		if req.LogID != "" {
 			delete(s.runningExecs, req.LogID)
 		}
@@ -581,16 +605,17 @@ func (s *Scheduler) executeTask(req *ExecutionRequest) (*ExecutionResult, error)
 
 	if execErr != nil {
 		result.Error = execErr.Error()
-		if ctx.Err() == context.Canceled {
-			result.Status = constant.TaskStatusCancelled
-		} else if ctx.Err() == context.DeadlineExceeded {
-			result.Status = constant.TaskStatusTimeout
-		}
+	}
+	switch ctx.Err() {
+	case context.Canceled:
+		result.Status, result.Success = constant.TaskStatusCancelled, false
+	case context.DeadlineExceeded:
+		result.Status, result.Success = constant.TaskStatusTimeout, false
 	}
 
 	// 6. 执行后事件
 	if s.handler != nil {
-		if execResult != nil {
+		if execResult != nil || ctx.Err() != nil {
 			// 只要有执行结果（即使执行失败），都认为是任务完成了（包含输出）
 			s.handler.OnTaskCompleted(req, result)
 		} else if execErr != nil {
@@ -612,15 +637,15 @@ func (s *Scheduler) executeTask(req *ExecutionRequest) (*ExecutionResult, error)
 // StopTask 停止正在运行的任务（通过 TaskID，可能会停止多个并发副本）
 func (s *Scheduler) StopTask(taskID string) bool {
 	s.mu.RLock()
-	cancel, exists := s.runningTasks[taskID]
-	s.mu.RUnlock()
-
-	if exists && cancel != nil {
-		cancel()
-		s.logger.Infof("[Scheduler] 已尝试停止任务 %s", taskID)
-		return true
+	defer s.mu.RUnlock()
+	stopped := false
+	for req, cancel := range s.runningTasks {
+		if req.TaskID == taskID {
+			cancel()
+			stopped = true
+		}
 	}
-	return false
+	return stopped
 }
 
 // StopLog 停止正在运行的任务（通过 LogID，精确停止单个执行副本）
@@ -649,8 +674,8 @@ func (s *Scheduler) GetRunningTasks() []string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	ids := make([]string, 0, len(s.runningTasks))
-	for id := range s.runningTasks {
-		ids = append(ids, id)
+	for req := range s.runningTasks {
+		ids = append(ids, req.TaskID)
 	}
 	return ids
 }
@@ -676,6 +701,7 @@ func (s *Scheduler) Reload(config SchedulerConfig) {
 	// 更新配置
 	s.mu.Lock()
 	s.config = config
+	clear(s.pending)
 	s.taskQueue = make(chan *ExecutionRequest, config.QueueSize)
 	s.rateLimiter = time.NewTicker(config.RateInterval)
 	s.stopCh = make(chan struct{})
@@ -684,8 +710,8 @@ func (s *Scheduler) Reload(config SchedulerConfig) {
 	// 重启 workers
 	s.Start()
 
-	s.logger.Infof("[Scheduler] 配置已重载: workers=%d, queue=%d, rate=%v, strict=%t",
-		config.WorkerCount, config.QueueSize, config.RateInterval, config.StrictQueue)
+	s.logger.Infof("[Scheduler] 配置已重载: workers=%d, queue=%d, rate=%v",
+		config.WorkerCount, config.QueueSize, config.RateInterval)
 }
 
 // GetQueueSize 获取当前队列大小

@@ -105,11 +105,11 @@ const typeDescription = computed(() => {
         size="sm"
         class="h-7.5 sm:h-8 px-1.5 sm:px-2.5 text-xs font-medium gap-1 hover:bg-amber-500/10 hover:text-amber-500 hover:border-amber-500/30 shrink-0"
         :disabled="loading"
-        title="批量禁用选中的任务"
+        title="批量停用选中的任务"
         @click="$emit('batchToggle', false)"
       >
         <ZapOff class="h-3.5 w-3.5 text-muted-foreground" />
-        <span class="hidden md:inline">禁用</span>
+        <span class="hidden md:inline">停用</span>
       </Button>
 
       <!-- 批量删除按钮 -->

@@ -45,11 +45,11 @@ function removeTag(tagToRemove: string) {
 
 <template>
   <div class="grid grid-cols-1 sm:grid-cols-4 items-start gap-3">
-    <Label class="sm:text-right text-xs text-foreground/70 uppercase tracking-wider font-bold pt-2.5">任务标签</Label>
+    <Label class="sm:text-right text-sm font-medium pt-2.5">任务标签</Label>
     <div class="sm:col-span-3 space-y-2">
       <div class="flex flex-wrap gap-1.5 p-2 min-h-[42px] bg-muted/20 border border-muted-foreground/15 rounded-md focus-within:border-primary/30 transition-colors">
         <span v-for="tag in tagsList" :key="tag" 
-          class="flex items-center gap-1.5 bg-primary/5 text-primary px-2.5 py-1 rounded-full text-[11px] font-medium border border-primary/10 group transition-all hover:bg-primary/10">
+          class="flex items-center gap-1.5 bg-primary/5 text-primary px-2.5 py-1 rounded-full text-xs font-medium border border-primary/10 group transition-all hover:bg-primary/10">
           {{ tag }}
           <button type="button" class="text-primary/40 hover:text-destructive transition-colors shrink-0" @click.prevent="removeTag(tag)"><X class="h-3 w-3" /></button>
         </span>
