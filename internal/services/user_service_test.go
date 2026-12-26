@@ -20,10 +20,10 @@ func TestAccountLookupAndSelfProtection(t *testing.T) {
 	database.DB = db
 	defer func() { database.DB = prior }()
 	// 模拟不区分大小写的主键排序规则。
-	if err := db.Exec("CREATE TABLE " + (models.User{}).TableName() + " (id TEXT PRIMARY KEY COLLATE NOCASE, role TEXT, disabled BOOLEAN, token_version INTEGER)").Error; err != nil {
+	if err := db.Exec("CREATE TABLE " + (models.User{}).TableName() + " (id TEXT PRIMARY KEY COLLATE NOCASE, role TEXT, disabled BOOLEAN, token_version INTEGER, updated_at DATETIME)").Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Exec("INSERT INTO " + (models.User{}).TableName() + " VALUES ('abc','admin',false,1)").Error; err != nil {
+	if err := db.Exec("INSERT INTO " + (models.User{}).TableName() + " VALUES ('abc','admin',false,1,NULL)").Error; err != nil {
 		t.Fatal(err)
 	}
 	us := new(UserService)

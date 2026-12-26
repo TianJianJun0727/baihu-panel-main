@@ -18,12 +18,21 @@ import (
 
 // 验证恢复旧版本备份数据时，若用户缺失 otp_secret 却标记了开启两步验证，能够自动安全清洗重置为 false
 func TestRestoreUsersSanitizesEmptyOtpSecret(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("开启内存库失败: %v", err)
 	}
+	conn, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	prev := database.DB
 	database.DB = db
-	_ = db.AutoMigrate(&models.User{})
+	defer func() { database.DB = prev }()
+	if err := db.AutoMigrate(&models.User{}); err != nil {
+		t.Fatal(err)
+	}
 
 	backupService := NewBackupService()
 

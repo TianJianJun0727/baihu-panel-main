@@ -14,13 +14,11 @@ import (
 	"github.com/engigu/baihu-panel/internal/eventbus"
 	"github.com/engigu/baihu-panel/internal/models"
 	"github.com/engigu/baihu-panel/internal/sdk/messenger"
-	"github.com/engigu/baihu-panel/internal/systime"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
 func setupTestDB(t *testing.T) {
-	time.Local = systime.CST
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("无法开启 SQLite 内存测试库: %v", err)
