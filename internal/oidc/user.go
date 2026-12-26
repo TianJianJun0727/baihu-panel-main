@@ -29,7 +29,7 @@ type Claims struct {
 	Groups            []string `json:"groups"`
 }
 
-// ResolveUser 只允许已绑定的身份登录
+// ResolveUser 优先匹配已绑定身份，只有明确启用的飞书企业可自动开通只读账号。
 func ResolveUser(cfg *Config, claims *Claims, userSvc *services.UserService) (*models.User, bool, error) {
 	if claims == nil || claims.Sub == "" {
 		return nil, false, fmt.Errorf("身份标识 (sub) 不能为空")
@@ -50,6 +50,9 @@ func ResolveUser(cfg *Config, claims *Claims, userSvc *services.UserService) (*m
 			return nil, false, ErrUserNotLinked
 		}
 		return &user, false, nil
+	}
+	if cfg.Type == constant.SSOTypeFeishu {
+		return createFeishuViewer(cfg, claims)
 	}
 	// 仅为没有绑定记录的旧账号兼容原始 OIDC 标识。
 	subjects := []string{qualifiedSub}

@@ -71,12 +71,18 @@ function toggleExpanded() {
   } catch {}
 }
 
-// 当前激活的通道配置选项卡 ('oidc' | 'oauth2')
-const activeTab = ref<'oidc' | 'oauth2'>('oidc')
+// 当前激活的通道配置选项卡
+const activeTab = ref<'oidc' | 'oauth2' | 'feishu'>('oidc')
 
 // 数据库实际保存的已启用状态
 const savedOidcEnabled = ref(false)
 const savedOAuth2Enabled = ref(false)
+const savedFeishuEnabled = ref(false)
+const enabledChannels = computed(() => [
+  savedOidcEnabled.value && 'OIDC',
+  savedOAuth2Enabled.value && 'OAuth 2.0',
+  savedFeishuEnabled.value && '飞书',
+].filter(Boolean).join('、'))
 
 // 初始快照表单（用于变动侦测与放弃修改还原）
 const initialForm = ref<Record<string, any> | null>(null)
@@ -90,6 +96,11 @@ const form = ref({
   oidc_scopes: '',
 
   // 2. 通用 OAuth 2.0 通道独立配置
+  feishu_enabled: false,
+  feishu_app_id: '',
+  feishu_app_secret: '',
+  feishu_tenant_key: '',
+  feishu_auto_create: false,
   oauth2_enabled: false,
   oauth2_name: '',
   oauth2_auth_url: '',
@@ -101,20 +112,12 @@ const form = ref({
   oauth2_scopes: '',
 })
 
-// 推导标准回调地址
-const oidcRedirectUrl = computed(() => {
-  if (typeof window === 'undefined') return ''
-  const base = window.location.origin
-  const prefix = (window as any).__BASE_URL__ || ''
-  return `${base}${prefix}/api/v1/auth/oidc/callback`
-})
-
-const oauth2RedirectUrl = computed(() => {
-  if (typeof window === 'undefined') return ''
-  const base = window.location.origin
-  const prefix = (window as any).__BASE_URL__ || ''
-  return `${base}${prefix}/api/v1/auth/oauth2/callback`
-})
+function callbackUrl(provider: string) {
+  return `${window.location.origin}${(window as any).__BASE_URL__ || ''}/api/v1/auth/${provider}/callback`
+}
+const oidcRedirectUrl = callbackUrl('oidc')
+const oauth2RedirectUrl = callbackUrl('oauth2')
+const feishuRedirectUrl = callbackUrl('feishu')
 
 function cleanOidcIssuer() {
   if (form.value.oidc_issuer) {
@@ -206,14 +209,14 @@ function addOAuth2Scope(scope: string) {
   }
 }
 
-async function copyUrl(url: string, type: 'oidc' | 'oauth2') {
+async function copyUrl(url: string, type: 'oidc' | 'oauth2' | 'feishu') {
   if (!url) return
   const success = await copyToClipboard(url)
   if (success) {
     if (type === 'oidc') {
       copiedOidc.value = true
       setTimeout(() => (copiedOidc.value = false), 2000)
-    } else {
+    } else if (type === 'oauth2') {
       copiedOAuth2.value = true
       setTimeout(() => (copiedOAuth2.value = false), 2000)
     }
@@ -237,6 +240,8 @@ async function loadSection() {
 
     savedOidcEnabled.value = isOidc
     savedOAuth2Enabled.value = isOAuth2
+    savedFeishuEnabled.value = res.feishu_enabled === 'true'
+    if (!initialForm.value && savedFeishuEnabled.value && !isOidc && !isOAuth2) activeTab.value = 'feishu'
 
     form.value = {
       // OIDC
@@ -247,6 +252,11 @@ async function loadSection() {
       oidc_scopes: res.oidc_scopes || '',
 
       // OAuth 2.0
+      feishu_enabled: savedFeishuEnabled.value,
+      feishu_app_id: res.feishu_app_id || '',
+      feishu_app_secret: res.feishu_app_secret || '',
+      feishu_tenant_key: res.feishu_tenant_key || '',
+      feishu_auto_create: res.feishu_auto_create === 'true',
       oauth2_enabled: isOAuth2,
       oauth2_name: res.oauth2_name || '',
       oauth2_auth_url: res.oauth2_auth_url || '',
@@ -262,7 +272,7 @@ async function loadSection() {
     initialForm.value = JSON.parse(JSON.stringify(form.value))
 
     // 若系统从未配置过任何 SSO 通道且无绑定记录，默认切至配置页引导接入
-    if (!hasBindCallback && !isOidc && !isOAuth2 && bindingsCount.value === 0) {
+    if (!hasBindCallback && !isOidc && !isOAuth2 && !savedFeishuEnabled.value && bindingsCount.value === 0) {
       mainTab.value = 'config'
     }
   } catch (e: any) {
@@ -277,30 +287,11 @@ const { isDiff, getOriginal, resetField, changedFields, diffClass } = useFieldDi
 const isDirty = computed(() => changedFields.value.length > 0)
 const dirtyCount = computed(() => changedFields.value.length)
 
-// 检测特定 Tab 内部是否有改动
-const hasOidcDiff = computed(() => {
-  return [
-    'oidc_enabled',
-    'oidc_issuer',
-    'oidc_client_id',
-    'oidc_client_secret',
-    'oidc_scopes',
-  ].some(k => isDiff(k))
-})
-
-const hasOAuth2Diff = computed(() => {
-  return [
-    'oauth2_enabled',
-    'oauth2_name',
-    'oauth2_auth_url',
-    'oauth2_token_url',
-    'oauth2_userinfo_url',
-    'oauth2_user_key',
-    'oauth2_client_id',
-    'oauth2_client_secret',
-    'oauth2_scopes',
-  ].some(k => isDiff(k))
-})
+const channels = [
+  { type: 'oidc', name: 'OIDC' },
+  { type: 'oauth2', name: 'OAuth 2.0' },
+  { type: 'feishu', name: '飞书' },
+] as const
 
 function resetForm() {
   if (!initialForm.value) return
@@ -312,7 +303,7 @@ function resetForm() {
 useRegisterSettingSection({
   id: 'oidc',
   tab: 'security',
-  title: '单点登录 SSO',
+  title: '第三方登录',
   isDirty,
   dirtyCount,
   saving,
@@ -322,7 +313,18 @@ useRegisterSettingSection({
 
 async function save() {
 
+  if (loading.value || saving.value) return
   cleanOidcIssuer()
+  if (form.value.feishu_enabled) {
+    const f = form.value
+    const missingApp = !f.feishu_app_id.trim() || !f.feishu_app_secret.trim()
+    if (missingApp || (f.feishu_auto_create && !f.feishu_tenant_key.trim())) {
+      mainTab.value = 'config'
+      activeTab.value = 'feishu'
+      toast.error(missingApp ? '请填写飞书 App ID 和 App Secret' : '自动开通账号前，请填写允许登录的企业 Tenant Key')
+      return
+    }
+  }
 
   // 校验 OIDC 参数
   if (form.value.oidc_enabled) {
@@ -367,6 +369,11 @@ async function save() {
       oidc_scopes: form.value.oidc_scopes.trim(),
 
       // OAuth 2.0 独立参数
+      feishu_enabled: String(form.value.feishu_enabled),
+      feishu_app_id: form.value.feishu_app_id.trim(),
+      feishu_app_secret: form.value.feishu_app_secret.trim(),
+      feishu_tenant_key: form.value.feishu_tenant_key.trim(),
+      feishu_auto_create: String(form.value.feishu_auto_create),
       oauth2_enabled: form.value.oauth2_enabled ? 'true' : 'false',
       oauth2_name: form.value.oauth2_name.trim(),
       oauth2_auth_url: form.value.oauth2_auth_url.trim(),
@@ -377,7 +384,7 @@ async function save() {
       oauth2_client_secret: form.value.oauth2_client_secret,
       oauth2_scopes: form.value.oauth2_scopes.trim(),
     })
-    toast.success('单点登录配置已保存，多身份源通道已生效')
+    toast.success('登录方式已保存')
     await loadSection()
     bindingsCardRef.value?.loadData?.()
   } catch (e: any) {
@@ -445,43 +452,9 @@ onMounted(() => {
           <div class="flex items-center gap-2 flex-wrap">
             <CardTitle class="text-base flex items-center gap-2">
               <Fingerprint class="w-4 h-4 text-sky-500 shrink-0" />
-              <span class="whitespace-nowrap font-bold">统一单点登录与第三方认证 (SSO)</span>
+              <span class="whitespace-nowrap font-bold">第三方登录</span>
             </CardTitle>
-            <Badge
-              v-if="savedOidcEnabled && savedOAuth2Enabled"
-              variant="secondary"
-              class="text-[10px] px-1.5 py-0 font-normal bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 shrink-0"
-            >
-              双通道已启用 (OIDC + {{ form.oauth2_name || 'OAuth 2.0' }})
-            </Badge>
-            <Badge
-              v-else-if="savedOidcEnabled"
-              variant="secondary"
-              class="text-[10px] px-1.5 py-0 font-normal bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 shrink-0"
-            >
-              OIDC 已激活
-            </Badge>
-            <Badge
-              v-else-if="savedOAuth2Enabled"
-              variant="secondary"
-              class="text-[10px] px-1.5 py-0 font-normal bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 shrink-0"
-            >
-              {{ form.oauth2_name || 'OAuth 2.0' }} 已激活
-            </Badge>
-            <Badge
-              v-else-if="form.oidc_enabled || form.oauth2_enabled"
-              variant="secondary"
-              class="text-[10px] px-1.5 py-0 font-normal bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 shrink-0"
-            >
-              通道配置待保存
-            </Badge>
-            <Badge
-              v-else
-              variant="outline"
-              class="text-[10px] px-1.5 py-0 font-normal border-border/80 text-muted-foreground shrink-0"
-            >
-              未启用
-            </Badge>
+            <Badge variant="secondary" class="text-xs">{{ enabledChannels ? enabledChannels + ' 已启用' : '未启用' }}</Badge>
 
             <!-- 绑定记录数指示 -->
             <Badge
@@ -493,7 +466,7 @@ onMounted(() => {
             </Badge>
           </div>
           <CardDescription class="text-xs leading-relaxed pt-0.5">
-            支持标准 OIDC 身份中心与通用 OAuth 2.0 多身份源并行启用，登录页将自动呈现各自快捷登录入口。
+            可同时启用飞书、OIDC 和 OAuth 2.0，也可继续用本地账号登录。
           </CardDescription>
         </div>
 
@@ -569,12 +542,12 @@ onMounted(() => {
             <span class="hidden sm:inline">待保存</span>
           </span>
           <span
-            v-else-if="savedOidcEnabled || savedOAuth2Enabled"
+            v-else-if="enabledChannels"
             class="inline-flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-normal shrink-0"
-            title="通道服务在线"
+            title="已启用登录方式"
           >
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-            <span class="hidden sm:inline">在线</span>
+            <span class="hidden sm:inline">已启用</span>
           </span>
         </button>
       </div>
@@ -583,7 +556,6 @@ onMounted(() => {
       <div v-show="mainTab === 'bindings'" class="space-y-3 sm:space-y-4 animate-in fade-in duration-150">
         <SSOBindingsCard
           ref="bindingsCardRef"
-          :default-channel="savedOAuth2Enabled && !savedOidcEnabled ? 'oauth2' : 'oidc'"
           @update:count="onBindingsCountUpdate"
         />
       </div>
@@ -608,76 +580,59 @@ onMounted(() => {
               <b class="text-foreground">通用 OAuth 2.0:</b> 适用于 GitHub、Gitee、GitLab 或自建 OAuth App，支持快速套用预设。
             </div>
             <div class="p-2 rounded-lg bg-muted/40 border border-border/40 col-span-1 sm:col-span-2">
-              <b class="text-foreground">多源并行:</b> 两套通道可同时独立开启！登录页面将同时展现「Pocket ID」与「GitHub」快捷按钮供用户选择。
+              在飞书开放平台创建企业自建应用，将下方飞书回调地址添加至「安全设置」的重定向 URL。
             </div>
           </div>
         </div>
 
-        <!-- 顶部通道选择选项卡（清晰展示各自通道在线状态与独立切换入口） -->
-        <div class="p-1 sm:p-1.5 rounded-xl border border-border/70 bg-muted/30 grid grid-cols-2 gap-1.5 text-xs shadow-xs">
-          <!-- OIDC 选项卡 -->
-          <button
-            type="button"
-            @click="activeTab = 'oidc'"
-            class="py-2 px-2 sm:px-3 rounded-lg transition-all flex items-center justify-between gap-1.5 sm:gap-2 text-xs select-none"
-            :class="activeTab === 'oidc' ? 'bg-background text-foreground font-semibold shadow-xs border border-border/60' : 'text-muted-foreground hover:text-foreground hover:bg-background/40'"
-          >
-            <div class="flex items-center gap-1.5 sm:gap-2 truncate">
-              <Globe class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-500 shrink-0" />
-              <span class="truncate font-medium">OIDC</span>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <span
-                v-if="hasOidcDiff"
-                class="inline-flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-400 font-medium bg-amber-500/10 px-1.5 py-0.2 rounded border border-amber-500/20"
-              >
-                <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                <span>待保存</span>
-              </span>
-              <span
-                v-else-if="savedOidcEnabled"
-                class="inline-flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-normal"
-              >
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span>在线</span>
-              </span>
-              <span v-else class="text-[10px] text-muted-foreground/70">未开启</span>
-            </div>
-          </button>
-
-          <!-- OAuth 2.0 选项卡 -->
-          <button
-            type="button"
-            @click="activeTab = 'oauth2'"
-            class="py-2 px-2 sm:px-3 rounded-lg transition-all flex items-center justify-between gap-1.5 sm:gap-2 text-xs select-none"
-            :class="activeTab === 'oauth2' ? 'bg-background text-foreground font-semibold shadow-xs border border-border/60' : 'text-muted-foreground hover:text-foreground hover:bg-background/40'"
-          >
-            <div class="flex items-center gap-1.5 sm:gap-2 truncate">
-              <Zap class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-500 shrink-0" />
-              <span class="truncate font-medium">OAuth 2.0</span>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <span
-                v-if="hasOAuth2Diff"
-                class="inline-flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-400 font-medium bg-amber-500/10 px-1.5 py-0.2 rounded border border-amber-500/20"
-              >
-                <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                <span>待保存</span>
-              </span>
-              <span
-                v-else-if="savedOAuth2Enabled"
-                class="inline-flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-normal"
-              >
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span>在线</span>
-              </span>
-              <span v-else class="text-[10px] text-muted-foreground/70">未开启</span>
-            </div>
+        <div class="grid grid-cols-3 gap-1 rounded-lg border bg-muted/30 p-1">
+          <button v-for="channel in channels" :key="channel.type" type="button"
+            class="flex items-center justify-center gap-1.5 rounded-md py-2 text-sm font-medium"
+            :class="activeTab === channel.type ? 'bg-background shadow-sm' : 'text-muted-foreground hover:bg-muted'"
+            :aria-pressed="activeTab === channel.type" @click="activeTab = channel.type">
+            {{ channel.name }}
+            <span v-if="changedFields.some(key => key.startsWith(channel.type + '_'))" class="size-1.5 rounded-full bg-amber-500" title="待保存" />
           </button>
         </div>
 
+        <div v-if="activeTab === 'feishu'" class="space-y-4">
+          <div class="flex items-center justify-between rounded-lg border bg-muted/20 p-3">
+            <Label for="feishu-enable">启用飞书登录</Label>
+            <Switch id="feishu-enable" v-model="form.feishu_enabled" :disabled="loading || saving" />
+          </div>
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <Label>飞书重定向 URL</Label>
+              <Button type="button" variant="ghost" size="sm" @click="copyUrl(feishuRedirectUrl, 'feishu')"><Copy class="size-4" />复制地址</Button>
+            </div>
+            <code class="block break-all rounded-md bg-muted px-3 py-2 text-xs">{{ feishuRedirectUrl }}</code>
+            <p class="text-xs text-muted-foreground">在<a href="https://open.feishu.cn/app" target="_blank" rel="noopener noreferrer" class="underline">飞书开放平台</a>创建企业自建应用，把此地址添加到应用的重定向 URL。</p>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div class="space-y-2">
+              <Label for="feishu-app">App ID</Label>
+              <Input id="feishu-app" v-model="form.feishu_app_id" placeholder="cli_…" autocomplete="off" :disabled="loading || saving" />
+            </div>
+            <div class="space-y-2">
+              <Label for="feishu-secret">App Secret</Label>
+              <Input id="feishu-secret" v-model="form.feishu_app_secret" type="password" autocomplete="new-password" placeholder="输入应用密钥" :disabled="loading || saving" @focus="($event.target as HTMLInputElement).select()" />
+            </div>
+          </div>
+          <div class="space-y-2">
+            <Label for="feishu-tenant">允许登录的企业（Tenant Key）</Label>
+            <Input id="feishu-tenant" v-model="form.feishu_tenant_key" :placeholder="form.feishu_auto_create ? '自动开通账号时必填' : '留空时不限制企业，仅允许已绑定的账号登录'" :disabled="loading || saving" />
+          </div>
+          <div class="flex items-start justify-between gap-4 border-t pt-4">
+            <div class="space-y-1">
+              <Label for="feishu-create">首次登录自动开通只读账号</Label>
+              <p class="text-xs leading-relaxed text-muted-foreground">{{ form.feishu_auto_create ? '指定企业中有应用权限的成员可查看共享任务和执行日志。' : '成员先用本地账号登录，再在第三方登录中绑定飞书。' }}</p>
+            </div>
+            <Switch id="feishu-create" v-model="form.feishu_auto_create" :disabled="loading || saving" />
+          </div>
+        </div>
+
         <!-- ==================== 1. 标准 OIDC 通道专属面板 ==================== -->
-        <div v-if="activeTab === 'oidc'" class="space-y-3.5 animate-in fade-in duration-200">
+        <div v-else-if="activeTab === 'oidc'" class="space-y-3.5 animate-in fade-in duration-200">
           <!-- 通道主开关与在线指示条 -->
           <div
             class="p-3 sm:p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between transition-all gap-2.5 sm:gap-3"
@@ -1201,10 +1156,7 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- 底部提示文字 -->
-        <div class="pt-3 border-t border-border/50 text-[11px] text-muted-foreground mt-2">
-          多身份源支持同时启用；保存后将在登录页面即时聚合展示对应的登录按钮。
-        </div>
+
       </div>
     </CardContent>
   </Card>

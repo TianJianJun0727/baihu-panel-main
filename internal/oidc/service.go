@@ -13,6 +13,9 @@ import (
 
 // BuildAuthURL 生成前往单点登录提供方的授权重定向 URL
 func BuildAuthURL(ctx context.Context, cfg *Config, state, verifier string) (string, error) {
+	if cfg != nil && cfg.Type == constant.SSOTypeFeishu {
+		return feishuAuthURL(cfg, state, verifier), nil
+	}
 	_, oauthCfg, err := GetProviderFor(ctx, cfg)
 	if err != nil {
 		return "", err
@@ -30,6 +33,9 @@ func ExchangeAndGetClaims(ctx context.Context, cfg *Config, code, verifier strin
 	reqCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
+	if cfg.Type == constant.SSOTypeFeishu {
+		return exchangeFeishu(reqCtx, cfg, code, verifier)
+	}
 	verifierObj, oauthCfg, err := GetProviderFor(reqCtx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("无法连接单点登录提供方: %w", err)

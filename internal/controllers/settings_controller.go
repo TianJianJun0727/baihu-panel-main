@@ -517,6 +517,16 @@ func (sc *SettingsController) UpdateSectionSettings(c *gin.Context) {
 		return sc.settingsService.Get(section, key)
 	})
 
+	if section == constant.SectionSecurity {
+		current := sc.settingsService.GetSection(section)
+		for k, v := range values {
+			current[k] = v
+		}
+		if err := oidc.ValidateFeishu(current); err != nil {
+			utils.BadRequest(c, err.Error())
+			return
+		}
+	}
 	if err := sc.settingsService.SetSection(section, values); err != nil {
 		utils.ServerError(c, "更新失败")
 		return
@@ -536,7 +546,7 @@ func (sc *SettingsController) GetSetting(c *gin.Context) {
 	}
 
 	value := sc.settingsService.Get(section, key)
-	utils.Success(c, value)
+	utils.Success(c, oidc.MaskSecuritySection(section, map[string]string{key: value})[key])
 }
 
 // GenerateSettingToken 为指定设置生成随机token

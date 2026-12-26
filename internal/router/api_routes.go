@@ -41,6 +41,9 @@ func initPublicAPIRoutes(api *gin.RouterGroup, c *Controllers) {
 		authOAuth2.POST("/test", middleware.AuthRequired(), middleware.AdminRequired(), c.Auth.OAuth2Test)
 	}
 
+	api.GET("/auth/feishu/login", c.Auth.FeishuLogin)
+	api.GET("/auth/feishu/callback", c.Auth.FeishuCallback)
+
 	// 公开的站点元数据与 SSO 状态（无需认证，Public 控制器统一托管）
 	api.GET("/public/settings", c.Public.GetPublicSettings)
 

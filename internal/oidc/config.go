@@ -2,7 +2,6 @@ package oidc
 
 import (
 	"fmt"
-	"net/url"
 	"strings"
 
 	coreos_oidc "github.com/coreos/go-oidc/v3/oidc"
@@ -23,16 +22,17 @@ const (
 	DefaultOAuth2CallbackPath = constant.PathAuthOAuth2Callback
 )
 
+var clientSecretKeys = []string{constant.KeyOidcClientSecret, constant.KeyOauth2ClientSecret, constant.KeyFeishuSecret}
+
 // MaskSecuritySection 读取 security 段时掩掉客户端密钥，避免密钥明文回显到浏览器
 func MaskSecuritySection(section string, values map[string]string) map[string]string {
 	if section != constant.SectionSecurity || values == nil {
 		return values
 	}
-	if v, ok := values[constant.KeyOidcClientSecret]; ok && v != "" {
-		values[constant.KeyOidcClientSecret] = SecretMask
-	}
-	if v, ok := values[constant.KeyOauth2ClientSecret]; ok && v != "" {
-		values[constant.KeyOauth2ClientSecret] = SecretMask
+	for _, key := range clientSecretKeys {
+		if values[key] != "" {
+			values[key] = SecretMask
+		}
 	}
 	return values
 }
@@ -43,7 +43,7 @@ func PrepareSecuritySection(section string, values map[string]string, getter fun
 	if section != constant.SectionSecurity || values == nil {
 		return values
 	}
-	for _, key := range []string{constant.KeyOidcClientSecret, constant.KeyOauth2ClientSecret} {
+	for _, key := range clientSecretKeys {
 		raw, ok := values[key]
 		if !ok {
 			continue
@@ -84,12 +84,15 @@ func NormalizeIssuer(raw string) string {
 
 // Config 单点登录（OIDC / 通用 OAuth 2.0）标准化配置模型
 type Config struct {
-	Type         string   `json:"type"` // "oidc" 或 "oauth2"
+	Type         string   `json:"type"`
 	Issuer       string   `json:"issuer"`
 	ClientID     string   `json:"client_id"`
-	ClientSecret string   `json:"client_secret"`
+	ClientSecret string   `json:"-"`
 	RedirectURL  string   `json:"redirect_url"`
 	Scopes       []string `json:"scopes"`
+
+	TenantKey  string `json:"tenant_key,omitempty"`
+	AutoCreate bool   `json:"auto_create,omitempty"`
 
 	// 通用 OAuth 2.0 专用字段
 	AuthURL     string `json:"auth_url"`
@@ -183,25 +186,8 @@ func ResolveRedirectURL(custom string, defaultPath string, c *gin.Context) strin
 		if c.Request.TLS != nil || c.GetHeader("X-Forwarded-Proto") == "https" {
 			scheme = "https"
 		}
+		// 回调请求的 Referer 可能是第三方授权站点，不能用于拼接本站的 redirect_uri。
 		host := c.GetHeader("X-Forwarded-Host")
-		if host == "" {
-			// 自动适配前端开发调试模式 (如 Vite dev server 5173 转发) 或未设置头部的代理环境
-			if ref := c.GetHeader("Referer"); ref != "" {
-				if u, err := url.Parse(ref); err == nil && u.Host != "" {
-					host = u.Host
-					if u.Scheme != "" {
-						scheme = u.Scheme
-					}
-				}
-			} else if origin := c.GetHeader("Origin"); origin != "" {
-				if u, err := url.Parse(origin); err == nil && u.Host != "" {
-					host = u.Host
-					if u.Scheme != "" {
-						scheme = u.Scheme
-					}
-				}
-			}
-		}
 		if host == "" {
 			host = c.Request.Host
 		}
@@ -254,6 +240,9 @@ func ResolveSSOStatus(settingsService *services.SettingsService) gin.H {
 		}
 	}
 
+	if LoadFeishuConfig(settingsService, "") != nil {
+		providers = append(providers, gin.H{"id": constant.SSOTypeFeishu, "type": constant.SSOTypeFeishu, "name": "飞书", "login_url": constant.PathAuthFeishuLogin})
+	}
 	if len(providers) == 0 {
 		return gin.H{"enabled": false, "providers": providers}
 	}
@@ -324,6 +313,9 @@ func LoadOAuth2Config(ss *services.SettingsService, redirectURL string) *Config 
 // ResolveActiveConfig 根据通道偏好（如 "oidc" 或 "oauth2"，留空时自动探测）及请求上下文动态解析当前生效的单点登录配置
 func ResolveActiveConfig(ss *services.SettingsService, preferredType string, c *gin.Context) *Config {
 	r := NewSecurityReader(ss)
+	if preferredType == constant.SSOTypeFeishu {
+		return LoadFeishuConfig(ss, ResolveRedirectURL("", constant.PathAuthFeishuCallback, c))
+	}
 	oidcRedirectURL := ResolveRedirectURL(r.Get(constant.KeyOidcRedirectURL), constant.PathAuthOidcCallback, c)
 	oauth2RedirectURL := ResolveRedirectURL("", constant.PathAuthOAuth2Callback, c)
 

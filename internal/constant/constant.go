@@ -41,8 +41,16 @@ const (
 	KeySecret = "secret"
 
 	// 单点登录 SSO（Security Section）
-	SSOTypeOIDC   = "oidc"
-	SSOTypeOAuth2 = "oauth2"
+	SSOTypeOIDC            = "oidc"
+	SSOTypeOAuth2          = "oauth2"
+	SSOTypeFeishu          = "feishu"
+	PathAuthFeishuLogin    = "/api/v1/auth/feishu/login"
+	PathAuthFeishuCallback = "/api/v1/auth/feishu/callback"
+	KeyFeishuEnabled       = "feishu_enabled"
+	KeyFeishuAppID         = "feishu_app_id"
+	KeyFeishuSecret        = "feishu_app_secret"
+	KeyFeishuTenant        = "feishu_tenant_key"
+	KeyFeishuAutoCreate    = "feishu_auto_create"
 
 	// 单点登录 SSO 路由与回调端点常量
 	PathAuthOidcLogin      = "/api/v1/auth/oidc/login"

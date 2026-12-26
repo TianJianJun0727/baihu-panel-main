@@ -37,12 +37,13 @@ func TestNormalizeIssuer(t *testing.T) {
 func TestMaskAndPrepareSecuritySection(t *testing.T) {
 	// 1. 测试读取时掩码
 	secValues := map[string]string{
+		constant.KeyFeishuSecret:       "feishu-secret",
 		constant.KeyOidcClientSecret:   "my-oidc-secret",
 		constant.KeyOauth2ClientSecret: "my-oauth2-secret",
 		constant.KeyOidcClientID:       "client-123",
 	}
 	masked := MaskSecuritySection(constant.SectionSecurity, secValues)
-	if masked[constant.KeyOidcClientSecret] != SecretMask || masked[constant.KeyOauth2ClientSecret] != SecretMask {
+	if masked[constant.KeyFeishuSecret] != SecretMask || masked[constant.KeyOidcClientSecret] != SecretMask || masked[constant.KeyOauth2ClientSecret] != SecretMask {
 		t.Errorf("密钥未被正确掩码: %+v", masked)
 	}
 	if masked[constant.KeyOidcClientID] != "client-123" {
@@ -60,12 +61,13 @@ func TestMaskAndPrepareSecuritySection(t *testing.T) {
 
 	// 3. 提交掩码值时视为未修改，原样保留原值
 	updateValues := map[string]string{
+		constant.KeyFeishuSecret:     SecretMask,
 		constant.KeyOidcClientSecret: SecretMask,
 	}
 	prepared := PrepareSecuritySection(constant.SectionSecurity, updateValues, func(key string) string {
 		return "encrypted-stored-val"
 	})
-	if prepared[constant.KeyOidcClientSecret] != "encrypted-stored-val" {
+	if prepared[constant.KeyFeishuSecret] != "encrypted-stored-val" || prepared[constant.KeyOidcClientSecret] != "encrypted-stored-val" {
 		t.Errorf("掩码值应恢复原有存储值，实际: %s", prepared[constant.KeyOidcClientSecret])
 	}
 }

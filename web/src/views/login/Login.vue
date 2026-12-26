@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import ThemeToggle from '@/components/ThemeToggle.vue'
-import { Loader2, Fingerprint, Zap } from 'lucide-vue-next'
+import { Loader2, Fingerprint, Zap, Send } from 'lucide-vue-next'
 import { api } from '@/api'
 import { toast } from 'vue-sonner'
 import { setAuthCache } from '@/router'
@@ -178,7 +178,7 @@ onMounted(() => {
 
 function handleSSOLogin(provider: SSOProvider) {
   const baseUrl = (window as any).__BASE_URL__ || ''
-  const redirect = encodeURIComponent(window.location.pathname + window.location.search)
+  const redirect = encodeURIComponent(provider.type === 'feishu' ? '/' : window.location.pathname + window.location.search)
   const targetUrl = provider.login_url || '/api/v1/auth/oidc/login'
   const sep = targetUrl.includes('?') ? '&' : '?'
   window.location.href = `${baseUrl}${targetUrl}${sep}redirect=${redirect}`
@@ -284,7 +284,8 @@ function handleSSOLogin(provider: SSOProvider) {
                 @click="handleSSOLogin(p)"
                 :disabled="loading"
               >
-                <Zap v-if="p.type === 'oauth2'" class="w-4 h-4 text-amber-500 shrink-0" />
+                <span v-if="p.type === 'feishu'" aria-hidden="true" class="text-sky-600"><Send class="size-4" /></span>
+                <Zap v-else-if="p.type === 'oauth2'" class="w-4 h-4 text-amber-500 shrink-0" />
                 <Fingerprint v-else class="w-4.5 h-4.5 text-sky-500 shrink-0" />
                 <span>使用 {{ p.name }} 登录</span>
               </Button>

@@ -9,6 +9,7 @@ import (
 	"github.com/engigu/baihu-panel/internal/database"
 	"github.com/engigu/baihu-panel/internal/models"
 	"github.com/engigu/baihu-panel/internal/utils"
+	"gorm.io/gorm"
 )
 
 type SettingsService struct{}
@@ -144,22 +145,30 @@ func (s *SettingsService) Get(section, key string) string {
 	return val
 }
 
-// Set 设置单个值
-func (s *SettingsService) Set(section, key, value string) error {
+func writeSetting(db *gorm.DB, section, key, value string) error {
 	var setting models.Setting
-	res := database.DB.Where(&models.Setting{Section: section, Key: key}).Limit(1).Find(&setting)
+	res := db.Where(&models.Setting{Section: section, Key: key}).Limit(1).Find(&setting)
 	var err error
-	if res.Error != nil || res.RowsAffected == 0 {
-		err = database.DB.Create(&models.Setting{
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		err = db.Create(&models.Setting{
 			ID:      utils.GenerateID(),
 			Section: section,
 			Key:     key,
 			Value:   models.BigText(value),
 		}).Error
 	} else {
-		err = database.DB.Model(&setting).Update("value", models.BigText(value)).Error
+		err = db.Model(&setting).Update("value", models.BigText(value)).Error
 	}
 
+	return err
+}
+
+// Set 设置单个值
+func (s *SettingsService) Set(section, key, value string) error {
+	err := writeSetting(database.DB, section, key, value)
 	if err == nil {
 		if section == constant.SectionSite {
 			cache.SetSiteCache(key, value)
@@ -210,10 +219,17 @@ func (s *SettingsService) GetSection(section string) map[string]string {
 
 // SetSection 批量设置
 func (s *SettingsService) SetSection(section string, values map[string]string) error {
-	for key, value := range values {
-		if err := s.Set(section, key, value); err != nil {
-			return err
+	// 登录通道的开关、租户和凭据必须同时生效，禁止读取到部分更新的配置。
+	err := database.DB.Transaction(func(tx *gorm.DB) error {
+		for key, value := range values {
+			if err := writeSetting(tx, section, key, value); err != nil {
+				return err
+			}
 		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	if section == constant.SectionSite {
 		cache.SetSiteCacheBatch(values)

@@ -114,9 +114,16 @@ func (ac *AuthController) handleSSOCallback(c *gin.Context, defaultCfg *oidc.Con
 		return
 	}
 
+	// 飞书回调必须与发起授权的通道一致，关闭后不可回退到其他提供方。
+	if channelType == constant.SSOTypeFeishu || defaultCfg != nil && defaultCfg.Type == constant.SSOTypeFeishu {
+		if defaultCfg == nil || defaultCfg.Type != channelType {
+			c.Redirect(302, oidc.PanelPath("/login?error=")+url.QueryEscape("飞书登录通道不匹配或已停用"))
+			return
+		}
+	}
 	// 识别目标通道配置
 	cfg := defaultCfg
-	if channelType != "" {
+	if channelType != "" && channelType != constant.SSOTypeFeishu {
 		if matched := ac.getSSOConfig(c, channelType); matched != nil {
 			cfg = matched
 		}
@@ -363,6 +370,18 @@ func (ac *AuthController) OidcLogin(c *gin.Context) {
 // OidcCallback 处理 OIDC 授权回调
 func (ac *AuthController) OidcCallback(c *gin.Context) {
 	ac.handleSSOCallback(c, ac.getSSOConfig(c, constant.SSOTypeOIDC))
+}
+
+func (ac *AuthController) FeishuLogin(c *gin.Context) {
+	ac.startSSOLogin(c, ac.getSSOConfig(c, constant.SSOTypeFeishu))
+}
+func (ac *AuthController) FeishuCallback(c *gin.Context) {
+	cfg := ac.getSSOConfig(c, constant.SSOTypeFeishu)
+	if cfg == nil {
+		c.Redirect(302, oidc.PanelPath("/login?error=")+url.QueryEscape("飞书登录未启用"))
+		return
+	}
+	ac.handleSSOCallback(c, cfg)
 }
 
 // OAuth2Login 重定向到通用 OAuth 2.0 授权端点

@@ -25,20 +25,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 
-const props = withDefaults(
-  defineProps<{
-    defaultChannel?: 'oidc' | 'oauth2'
-  }>(),
-  {
-    defaultChannel: 'oidc'
-  }
-)
-
 const emit = defineEmits<{
   (e: 'update:count', count: number): void
 }>()
 
-const providers = ref<Array<{ type: string; name: string }>>([])
+const providers = ref<Array<{ type: UserSSOBinding['channel_type']; name: string }>>([])
 const bindings = ref<UserSSOBinding[]>([])
 const loading = ref(false)
 const copiedSub = ref<string | null>(null)
@@ -95,9 +86,8 @@ const handleUnbind = async () => {
 }
 
 // 发起当前账号的一键授权绑定
-const startAuthBind = (type?: 'oidc' | 'oauth2') => {
-  const channel = type || props.defaultChannel || 'oidc'
-  window.location.href = api.auth.getSSOBindUrl(channel)
+function startAuthBind(type: UserSSOBinding['channel_type']) {
+  window.location.href = api.auth.getSSOBindUrl(type)
 }
 
 // 检查回调 URL 参数以呈现提示
@@ -149,7 +139,7 @@ onMounted(() => {
       </div>
 
       <!-- 顶部操作栏（小屏铺满整行，中大屏自适应右侧） -->
-      <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0">
+      <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto shrink-0">
         <Button
           variant="outline"
           size="sm"
@@ -167,7 +157,7 @@ onMounted(() => {
           size="sm"
           class="h-8 text-xs gap-1.5 w-full sm:w-auto justify-center hover:bg-sky-500/10 hover:border-sky-500/30 text-foreground"
           v-for="provider in providers" :key="provider.type"
-          @click="startAuthBind(provider.type === 'oauth2' ? 'oauth2' : 'oidc')"
+          @click="startAuthBind(provider.type)"
 
           title="通过已启用的单点登录提供方授权并绑定至当前登录账号"
         >
@@ -218,7 +208,9 @@ onMounted(() => {
             <!-- 认证通道 -->
             <span class="w-24 shrink-0">
               <Badge
-                v-if="item.channel_type === 'oauth2'"
+                v-if="item.channel_type === 'feishu'" variant="secondary" class="text-xs text-sky-600 dark:text-sky-400">飞书</Badge>
+              <Badge
+                v-else-if="item.channel_type === 'oauth2'"
                 variant="secondary"
                 class="text-[10px] px-1.5 py-0 font-normal bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 flex items-center gap-1 w-fit"
               >
@@ -291,7 +283,9 @@ onMounted(() => {
               <UserCheck class="w-3.5 h-3.5 text-primary shrink-0" />
               <span class="font-semibold text-xs truncate max-w-[120px]">{{ item.username }}</span>
               <Badge
-                v-if="item.channel_type === 'oauth2'"
+                v-if="item.channel_type === 'feishu'" variant="secondary" class="text-xs text-sky-600 dark:text-sky-400">飞书</Badge>
+              <Badge
+                v-else-if="item.channel_type === 'oauth2'"
                 variant="secondary"
                 class="text-[9px] px-1.5 py-0 font-normal bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 shrink-0 flex items-center gap-0.5"
               >

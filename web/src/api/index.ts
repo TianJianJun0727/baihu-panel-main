@@ -150,7 +150,7 @@ export interface PublicSettingsResponse {
     name?: string
     providers?: Array<{
       id: string
-      type: string
+      type: UserSSOBinding['channel_type']
       name: string
       login_url: string
     }>
@@ -208,7 +208,7 @@ export const api = {
     getSSOBindings: () => request<UserSSOBinding[]>('/auth/sso/bindings'),
     deleteSSOBinding: (id: string) =>
       request<void>(`/auth/sso/bindings/${id}`, { method: 'DELETE' }),
-    getSSOBindUrl: (channelType: 'oidc' | 'oauth2' = 'oidc') => `${API_BASE_URL}/auth/sso/bind?type=${channelType}`,
+    getSSOBindUrl: (channelType: 'oidc' | 'oauth2' | 'feishu' = 'oidc') => `${API_BASE_URL}/auth/sso/bind?type=${channelType}`,
   },
   tasks: {
     webhookUrl: (id: string) => new URL(`${API_BASE_URL}/webhook/tasks/${id}/trigger`, window.location.origin).href,
@@ -938,7 +938,7 @@ export interface UserSSOBinding {
   id: string
   user_id: string
   username: string
-  channel_type: 'oidc' | 'oauth2'
+  channel_type: 'oidc' | 'oauth2' | 'feishu'
   subject: string
   identity_name?: string
   email?: string
