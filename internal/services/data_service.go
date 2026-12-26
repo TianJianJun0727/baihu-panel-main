@@ -1,6 +1,7 @@
 package services
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/engigu/baihu-panel/internal/constant"
@@ -174,7 +175,7 @@ func (s *DataService) ImportBusinessData(data *models.ExportData) error {
 	}
 
 	var adminUser models.User
-	if err := tx.Where("role = ?", constant.AdminRole).First(&adminUser).Error; err != nil {
+	if err := tx.Where("role = ? AND disabled = ?", constant.AdminRole, false).First(&adminUser).Error; err != nil {
 		tx.Rollback()
 		return err
 	}
@@ -345,6 +346,25 @@ func (importer *businessImporter) importBindings(bindings []models.NotifyBinding
 		if err := importer.tx.Save(&binding).Error; err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// ImportedTask 只在读取旧数据时识别远程节点，避免远程任务转为本机执行。
+type ImportedTask struct {
+	models.Task
+	LegacyAgent string `json:"agent_id"`
+}
+
+func (item ImportedTask) Validate() error {
+	if item.LegacyAgent != "" || (item.Type != "" && item.Type != constant.TaskTypeNormal && item.Type != constant.TaskTypeRepo) {
+		return fmt.Errorf("单机版无法导入非本机任务 %q", item.Name)
+	}
+	if item.Type == constant.TaskTypeRepo && item.TriggerType == constant.TriggerTypeWebhook {
+		return fmt.Errorf("脚本订阅 %q 不支持 Webhook", item.Name)
+	}
+	if item.WebhookDelay < 0 || item.WebhookDelay > 86400 {
+		return fmt.Errorf("任务 %q 的 Webhook 延迟超出范围", item.Name)
 	}
 	return nil
 }

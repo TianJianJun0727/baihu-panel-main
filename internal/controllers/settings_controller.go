@@ -440,7 +440,7 @@ func (sc *SettingsController) DownloadBackup(c *gin.Context) {
 
 	// 检查文件是否存在
 	if _, err := os.Stat(filePath); os.IsNotExist(err) {
-		sc.backupService.ClearBackup()
+		sc.backupService.ClearBackup(filePath)
 		utils.NotFound(c, "备份文件不存在")
 		return
 	}
@@ -453,7 +453,7 @@ func (sc *SettingsController) DownloadBackup(c *gin.Context) {
 	// 下载后清除备份记录和文件
 	go func() {
 		time.Sleep(time.Minute * 5) // 等待下载完成
-		sc.backupService.ClearBackup()
+		sc.backupService.ClearBackup(filePath)
 	}()
 }
 
@@ -466,20 +466,17 @@ func (sc *SettingsController) RestoreBackup(c *gin.Context) {
 	}
 
 	// 保存上传的文件
-	safeFilename := utils.SanitizeFilename(file.Filename)
-	if safeFilename == "" {
-		safeFilename = "backup_upload.zip"
-	}
-	tempPath, safe := utils.SafeJoin(os.TempDir(), safeFilename)
-	if !safe {
-		utils.BadRequest(c, "非法文件名")
+	dir, err := os.MkdirTemp("", "baihu-restore-*")
+	if err != nil {
+		utils.ServerError(c, "创建临时目录失败")
 		return
 	}
+	defer os.RemoveAll(dir)
+	tempPath := filepath.Join(dir, "backup.zip")
 	if err := c.SaveUploadedFile(file, tempPath); err != nil {
 		utils.ServerError(c, "保存文件失败")
 		return
 	}
-	defer os.Remove(tempPath)
 
 	// 恢复备份
 	if err := sc.backupService.Restore(tempPath); err != nil {

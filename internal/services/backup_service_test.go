@@ -134,8 +134,13 @@ func TestRestoreScriptsDir_ZipSlipPrevention(t *testing.T) {
 	}
 	defer r.Close()
 
-	backupService := NewBackupService()
-	backupService.restoreScriptsDir(r)
+	var scripts scriptRestore
+	if err := scripts.apply(r.File); err != nil {
+		t.Fatal(err)
+	}
+	if err := scripts.finish(true); err != nil {
+		t.Fatal(err)
+	}
 
 	// 验证正常文件恢复成功
 	if _, err := os.Stat(filepath.Join(mockScriptsDir, "normal.sh")); os.IsNotExist(err) {
@@ -152,4 +157,126 @@ func TestRestoreScriptsDir_ZipSlipPrevention(t *testing.T) {
 	}
 }
 
+func TestRejectDamagedBackupTable(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"tasks.json", "["}, {"tasks.json", "[] {}"}, {"settings.json", "bad"}, {"settings.json", "null"},
+		{"tasks.json", `[{"type":"repo","trigger_type":"webhook"}]`},
+		{"tasks.json", `[{"agent_id":"old-host"}]`},
+		{"tasks.json", `[{"webhook_delay":86401}]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			w := zip.NewWriter(&buf)
+			entry, err := w.Create(tc.name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = entry.Write([]byte(tc.body)); err != nil {
+				t.Fatal(err)
+			}
+			if err = w.Close(); err != nil {
+				t.Fatal(err)
+			}
+			r, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			sqlDB, _ := db.DB()
+			defer sqlDB.Close()
+			if err = db.AutoMigrate(&models.Task{}); err != nil {
+				t.Fatal(err)
+			}
+			if err = NewBackupService().restoreFromZipFile(db, r.File[0], tc.name); err == nil {
+				t.Errorf("accepted %s", tc.body)
+			}
+		})
+	}
+}
 
+func TestRestoreScriptsRollback(t *testing.T) {
+	dir := t.TempDir()
+	old := constant.ScriptsWorkDir
+	constant.ScriptsWorkDir = dir
+	defer func() { constant.ScriptsWorkDir = old }()
+	path := filepath.Join(dir, "run.sh")
+	if err := os.WriteFile(path, []byte("original"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	for _, name := range []string{"run.sh", "extra.sh", "extra.sh/conflict"} {
+		entry, err := w.Create("scripts/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := entry.Write([]byte("new")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var scripts scriptRestore
+	if err := scripts.apply(r.File); err == nil {
+		t.Fatal("expected file/directory conflict")
+	}
+	if err := scripts.finish(false); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "original" {
+		t.Fatalf("original script lost: %v", err)
+	}
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
+		t.Fatalf("unexpected files: %v, %v", files, err)
+	}
+}
+
+func TestBackupCleanupPreservesNewerFile(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.MkdirAll(BackupDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(BackupDir, "backup_old.zip")
+	newer := filepath.Join(BackupDir, "backup_new.zip")
+	for _, path := range []string{old, newer} {
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, _ := db.DB()
+	defer conn.Close()
+	if err := db.AutoMigrate(&models.Setting{}); err != nil {
+		t.Fatal(err)
+	}
+	prev := database.DB
+	database.DB = db
+	defer func() { database.DB = prev }()
+	svc := NewBackupService()
+	if err := svc.settingsService.Set(BackupSection, BackupFileKey, newer); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.ClearBackup(old); err != nil {
+		t.Fatal(err)
+	}
+	if svc.GetBackupFile() != newer {
+		t.Fatal("newer backup record lost")
+	}
+	if _, err := os.Stat(newer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatal("old backup remains")
+	}
+}

@@ -2,13 +2,16 @@ package controllers
 
 import (
 	"encoding/json"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/engigu/baihu-panel/internal/constant"
 	"github.com/engigu/baihu-panel/internal/models"
 	"github.com/engigu/baihu-panel/internal/utils"
+	"github.com/gin-gonic/gin"
 )
 
 func TestDeleteRepoPhysicalFiles(t *testing.T) {
@@ -152,4 +155,25 @@ func TestDeleteRepoPhysicalFiles(t *testing.T) {
 			t.Fatalf("expected outside dir %s not to be deleted, got err: %v", outsideDir, err)
 		}
 	})
+}
+
+func TestLegacyTaskImportRejected(t *testing.T) {
+	r := gin.New()
+	r.POST("/system/import", NewDataController(nil).ImportBusinessData)
+	r.POST("/env/:id", new(EnvController).DecryptSecret)
+	for _, tc := range []struct {
+		path, body string
+		status     int
+	}{
+		{"/system/import", `{"version":"1.0","tasks":[{"id":"old","agent_id":"remote"}]}`, 400},
+		{"/system/import", `{"version":"1.0","tasks":[{"id":"old","type":"app"}]}`, 400},
+		{"/env/bulk_save", "[]", 404},
+		{"/env/valid-id", "{}", 400},
+	} {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest("POST", tc.path, strings.NewReader(tc.body)))
+		if w.Code != tc.status {
+			t.Errorf("%s: got %d want %d", tc.path, w.Code, tc.status)
+		}
+	}
 }

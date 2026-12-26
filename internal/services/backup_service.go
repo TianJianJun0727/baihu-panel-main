@@ -3,12 +3,14 @@ package services
 import (
 	"archive/zip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/engigu/baihu-panel/internal/cache"
@@ -17,10 +19,12 @@ import (
 	"github.com/engigu/baihu-panel/internal/eventbus"
 	"github.com/engigu/baihu-panel/internal/models"
 	"github.com/engigu/baihu-panel/internal/systime"
-	"github.com/engigu/baihu-panel/internal/utils"
 	"github.com/rs/xid"
 	"gorm.io/gorm"
 )
+
+// 备份和恢复共享同一脚本目录，避免同时读写恢复中的临时文件。
+var backupMu sync.Mutex
 
 type BackupService struct {
 	settingsService *SettingsService
@@ -120,24 +124,31 @@ func (s *BackupService) exportSettings(w io.Writer) error {
 
 // CreateBackup 创建备份
 func (s *BackupService) CreateBackup() (string, error) {
+	backupMu.Lock()
+	defer backupMu.Unlock()
 	if err := os.MkdirAll(BackupDir, 0755); err != nil {
 		return "", err
 	}
 
 	timestamp := systime.FormatDatetime(time.Now())
-	zipPath := filepath.Join(BackupDir, fmt.Sprintf("backup_%s.zip", timestamp))
-
-	zipFile, err := os.Create(zipPath)
+	zipFile, err := os.CreateTemp(BackupDir, "backup_"+timestamp+"-*.zip")
 	if err != nil {
 		return "", err
 	}
-	defer zipFile.Close()
-
+	zipPath := zipFile.Name()
+	published := false
+	defer func() {
+		if !published {
+			zipFile.Close()
+			os.Remove(zipPath)
+		}
+	}()
 	zipWriter := zip.NewWriter(zipFile)
-	defer zipWriter.Close()
 
 	// 导出各表
+	var tables []string
 	for _, cfg := range s.getTableConfigs() {
+		tables = append(tables, cfg.filename)
 		w, err := zipWriter.Create(cfg.filename)
 		if err != nil {
 			return "", err
@@ -150,6 +161,7 @@ func (s *BackupService) CreateBackup() (string, error) {
 	// 写入元数据信息
 	sysInfo := map[string]interface{}{
 		"version": "v3",
+		"tables":  tables,
 		"ts":      time.Now().Format("2006-01-02 15:04:05"),
 	}
 	sysFile, err := zipWriter.Create("__sys__.json")
@@ -163,18 +175,35 @@ func (s *BackupService) CreateBackup() (string, error) {
 
 	// 打包 scripts 文件夹
 	scriptsDir := constant.ScriptsWorkDir
-	if _, err := os.Stat(scriptsDir); err == nil {
+	if _, err := os.Stat(scriptsDir); err != nil && !os.IsNotExist(err) {
+		return "", err
+	} else if err == nil {
 		if err := s.addDirToZip(zipWriter, scriptsDir, "scripts"); err != nil {
 			return "", err
 		}
 	}
 
-	s.settingsService.Set(BackupSection, BackupFileKey, zipPath)
+	if err := zipWriter.Close(); err != nil {
+		return "", err
+	}
+	if err := zipFile.Close(); err != nil {
+		return "", err
+	}
+	previous := s.GetBackupFile()
+	if err := s.settingsService.Set(BackupSection, BackupFileKey, zipPath); err != nil {
+		return "", err
+	}
+	published = true
+	if previous != "" {
+		s.ClearBackup(previous)
+	}
 	return zipPath, nil
 }
 
 // Restore 恢复备份
 func (s *BackupService) Restore(zipPath string) error {
+	backupMu.Lock()
+	defer backupMu.Unlock()
 	r, err := zip.OpenReader(zipPath)
 	if err != nil {
 		return err
@@ -185,48 +214,57 @@ func (s *BackupService) Restore(zipPath string) error {
 	configs := s.getTableConfigs()
 	fileMap := make(map[string]*zip.File)
 	for _, f := range r.File {
+		if fileMap[f.Name] != nil {
+			return fmt.Errorf("备份包含重复文件 %s", f.Name)
+		}
 		fileMap[f.Name] = f
 	}
-
-	// 校验版本
-	if f, ok := fileMap["__sys__.json"]; ok {
-		rc, err := f.Open()
-		if err == nil {
-			var sysInfo map[string]interface{}
-			json.NewDecoder(rc).Decode(&sysInfo)
-			rc.Close()
-			if v, ok := sysInfo["version"]; ok {
-				vs, _ := v.(string)
-				if vs < "v3" {
-					return fmt.Errorf("只能数据随版本升级上来，当前备份版本为 %s，限制 v3 以下的不能导入", vs)
-				}
+	meta, err := r.Open("__sys__.json")
+	if err != nil {
+		return fmt.Errorf("缺失备份版本信息: %w", err)
+	}
+	defer meta.Close()
+	data, err := io.ReadAll(io.LimitReader(meta, 4096))
+	if err != nil {
+		return err
+	}
+	var info struct {
+		Version string   `json:"version"`
+		Tables  []string `json:"tables"`
+	}
+	if json.Unmarshal(data, &info) != nil || info.Version != "v3" {
+		return fmt.Errorf("仅支持 v3 格式的备份")
+	}
+	for _, file := range info.Tables {
+		if fileMap[file] == nil {
+			return fmt.Errorf("备份缺少 %s", file)
+		}
+	}
+	for _, cfg := range configs {
+		// 早期 v3 备份尚未引入独立的第三方账号绑定表和标签关联表。
+		switch cfg.filename {
+		case "sso_bindings.json", "data_storage.json", "data_relations.json":
+			continue
+		}
+		if fileMap[cfg.filename] == nil {
+			return fmt.Errorf("备份缺少 %s", cfg.filename)
+		}
+	}
+	var scripts scriptRestore
+	err = database.DB.Transaction(func(tx *gorm.DB) error {
+		for _, model := range []any{
+			&models.UserSSOBinding{}, &models.User{}, &models.Task{}, &models.TaskLog{},
+			&models.EnvironmentVariable{}, &models.Script{}, &models.SendStats{}, &models.Language{},
+			&models.Dependency{}, &models.NotifyWay{}, &models.NotifyBinding{}, &models.AppLog{},
+			&models.DataRelation{}, &models.DataStorage{},
+		} {
+			if err := tx.Where("1=1").Delete(model).Error; err != nil {
+				return err
 			}
 		}
-		// } else {
-		// 	return fmt.Errorf("非法备份包：缺失版本标记")
-	}
-
-	// 开启全局事务
-	err = database.DB.Transaction(func(tx *gorm.DB) error {
-		// 1. 清空现有数据（物理删除）
-		if err := tx.Where("1=1").Delete(&models.UserSSOBinding{}).Error; err != nil {
+		if err := tx.Where("section != ?", BackupSection).Delete(&models.Setting{}).Error; err != nil {
 			return err
 		}
-		tx.Where("1=1").Delete(&models.User{})
-		tx.Where("1=1").Delete(&models.Task{})
-		tx.Where("1=1").Delete(&models.TaskLog{})
-		tx.Where("1=1").Delete(&models.EnvironmentVariable{})
-		tx.Where("1=1").Delete(&models.Script{})
-		tx.Where("section != ?", BackupSection).Delete(&models.Setting{})
-		tx.Where("1=1").Delete(&models.SendStats{})
-
-		tx.Where("1=1").Delete(&models.Language{})
-		tx.Where("1=1").Delete(&models.Dependency{})
-		tx.Where("1=1").Delete(&models.NotifyWay{})
-		tx.Where("1=1").Delete(&models.NotifyBinding{})
-		tx.Where("1=1").Delete(&models.AppLog{})
-		tx.Where("1=1").Delete(&models.DataStorage{})
-		tx.Where("1=1").Delete(&models.DataRelation{})
 
 		// 2. 依次恢复每个表
 		for _, cfg := range configs {
@@ -237,22 +275,27 @@ func (s *BackupService) Restore(zipPath string) error {
 			}
 		}
 
-		// 3. 恢复 scripts 文件夹
-		s.restoreScriptsDir(r)
-
-		return nil
+		var admins int64
+		if err := tx.Model(&models.User{}).Where("role = ? AND disabled = ?", constant.AdminRole, false).Count(&admins).Error; err != nil {
+			return err
+		}
+		if admins == 0 {
+			return fmt.Errorf("备份中没有可用的管理员")
+		}
+		return scripts.apply(r.File)
 	})
-
-	if err == nil {
-		// 备份恢复成功后，需要同时刷新内存中的配置缓存以免数据不一致导致异常
-		constant.Secret = s.settingsService.Get(constant.SectionSecurity, constant.KeySecret)
-		cache.LoadSiteCache()
-		eventbus.DefaultBus.Publish(eventbus.Event{
-			Type: constant.EventBackupRestored,
-		})
+	if err != nil {
+		return errors.Join(err, scripts.finish(false))
 	}
+	cleanupErr := scripts.finish(true)
 
-	return err
+	constant.Secret = s.settingsService.Get(constant.SectionSecurity, constant.KeySecret)
+	cache.LoadSiteCache()
+	eventbus.DefaultBus.Publish(eventbus.Event{Type: constant.EventBackupRestored})
+	if cleanupErr != nil {
+		return fmt.Errorf("恢复已完成，清理原脚本失败: %w", cleanupErr)
+	}
+	return nil
 }
 
 func restoreStreamBatch[T any](tx *gorm.DB, decoder *json.Decoder) error {
@@ -288,18 +331,6 @@ func (s *BackupService) restoreFromZipFile(tx *gorm.DB, f *zip.File, filename st
 	}
 	defer rc.Close()
 
-	// 特殊处理设置表（设置表通常很小，直接反序列化）
-	if filename == "settings.json" {
-		data, _ := io.ReadAll(rc)
-		var settings []models.Setting
-		if err := json.Unmarshal(data, &settings); err == nil {
-			if len(settings) > 0 {
-				return tx.Select("*").Create(&settings).Error
-			}
-		}
-		return nil
-	}
-
 	// 流式解析 JSON 数组
 	decoder := json.NewDecoder(rc)
 
@@ -308,7 +339,36 @@ func (s *BackupService) restoreFromZipFile(tx *gorm.DB, f *zip.File, filename st
 		return fmt.Errorf("invalid json format: expected %s", filename)
 	}
 
+	if err := s.restoreRows(tx, decoder, filename); err != nil {
+		return err
+	}
+	if end, err := decoder.Token(); err != nil || end != json.Delim(']') {
+		return fmt.Errorf("备份表 %s 不完整", filename)
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return fmt.Errorf("备份表 %s 尾部异常", filename)
+	}
+	return nil
+}
+
+func (s *BackupService) restoreRows(tx *gorm.DB, decoder *json.Decoder, filename string) error {
 	switch filename {
+	case "settings.json":
+		var settings []models.Setting
+		for decoder.More() {
+			var row models.Setting
+			if err := decoder.Decode(&row); err != nil {
+				return err
+			}
+			if row.Section == BackupSection {
+				return fmt.Errorf("备份不能覆盖本机备份记录")
+			}
+			settings = append(settings, row)
+		}
+		if len(settings) == 0 {
+			return nil
+		}
+		return tx.Select("*").Create(&settings).Error
 	case "users.json":
 		return s.restoreUsers(tx, decoder)
 	case "sso_bindings.json":
@@ -378,20 +438,14 @@ func (s *BackupService) restoreTasks(tx *gorm.DB, decoder *json.Decoder) error {
 	var batch []*models.Task
 
 	for decoder.More() {
-		var item struct {
-			models.Task
-			LegacyAgent string `json:"agent_id"`
-		}
+		var item ImportedTask
 		if err := decoder.Decode(&item); err != nil {
 			return err
 		}
+		if err := item.Validate(); err != nil {
+			return err
+		}
 		m := item.Task
-		if item.LegacyAgent != "" || (m.Type != "" && m.Type != constant.TaskTypeNormal && m.Type != constant.TaskTypeRepo) {
-			return fmt.Errorf("单机版无法恢复非本机任务 %q", m.Name)
-		}
-		if m.WebhookDelay < 0 || m.WebhookDelay > 86400 {
-			return fmt.Errorf("任务 %q 的 Webhook 延迟超出范围", m.Name)
-		}
 		batch = append(batch, &m)
 
 		if len(batch) >= batchSize {
@@ -428,6 +482,9 @@ func (s *BackupService) insertTasksBatch(tx *gorm.DB, batch []*models.Task) erro
 				}
 				var storage models.DataStorage
 				res := tx.Where("type = ? AND name = ?", constant.RelationTypeTaskTag, tag).Limit(1).Find(&storage)
+				if res.Error != nil {
+					return res.Error
+				}
 				if res.RowsAffected == 0 {
 					storage = models.DataStorage{
 						ID:        xid.New().String(),
@@ -436,11 +493,15 @@ func (s *BackupService) insertTasksBatch(tx *gorm.DB, batch []*models.Task) erro
 						CreatedAt: models.Now(),
 						UpdatedAt: models.Now(),
 					}
-					tx.Create(&storage)
+					if err := tx.Create(&storage).Error; err != nil {
+						return err
+					}
 				}
 
 				var count int64
-				tx.Model(&models.DataRelation{}).Where("data_id = ? AND relate_id = ? AND type = ?", t.ID, storage.ID, constant.RelationTypeTaskTag).Count(&count)
+				if err := tx.Model(&models.DataRelation{}).Where("data_id = ? AND relate_id = ? AND type = ?", t.ID, storage.ID, constant.RelationTypeTaskTag).Count(&count).Error; err != nil {
+					return err
+				}
 				if count == 0 {
 					relation := models.DataRelation{
 						ID:        xid.New().String(),
@@ -450,7 +511,9 @@ func (s *BackupService) insertTasksBatch(tx *gorm.DB, batch []*models.Task) erro
 						CreatedAt: models.Now(),
 						UpdatedAt: models.Now(),
 					}
-					tx.Create(&relation)
+					if err := tx.Create(&relation).Error; err != nil {
+						return err
+					}
 				}
 			}
 		}
@@ -463,7 +526,9 @@ func (s *BackupService) insertTasksBatch(tx *gorm.DB, batch []*models.Task) erro
 					continue
 				}
 				var count int64
-				tx.Model(&models.DataRelation{}).Where("data_id = ? AND relate_id = ? AND type = ?", t.ID, envID, constant.RelationTypeTaskEnv).Count(&count)
+				if err := tx.Model(&models.DataRelation{}).Where("data_id = ? AND relate_id = ? AND type = ?", t.ID, envID, constant.RelationTypeTaskEnv).Count(&count).Error; err != nil {
+					return err
+				}
 				if count == 0 {
 					relation := models.DataRelation{
 						ID:        xid.New().String(),
@@ -473,7 +538,9 @@ func (s *BackupService) insertTasksBatch(tx *gorm.DB, batch []*models.Task) erro
 						CreatedAt: models.Now(),
 						UpdatedAt: models.Now(),
 					}
-					tx.Create(&relation)
+					if err := tx.Create(&relation).Error; err != nil {
+						return err
+					}
 				}
 			}
 		}
@@ -481,48 +548,110 @@ func (s *BackupService) insertTasksBatch(tx *gorm.DB, batch []*models.Task) erro
 	return nil
 }
 
-// insertRecords, restoreFromData 方法已合并入 restoreFromZipFile，此处删除冗余方法
+// 将被覆盖的脚本保留到数据库事务结束，任一写入或提交失败则逆序还原。
+type scriptChange struct{ name, original string }
+type scriptRestore struct {
+	root    *os.Root
+	changes []scriptChange
+}
 
-func (s *BackupService) restoreScriptsDir(r *zip.ReadCloser) {
-	scriptsDir := constant.ScriptsWorkDir
-	for _, f := range r.File {
-		if len(f.Name) > 8 && f.Name[:8] == "scripts/" {
-			relPath := f.Name[8:]
-			if relPath == "" {
-				continue
+func (s *scriptRestore) finish(committed bool) error {
+	if s.root == nil {
+		return nil
+	}
+	defer s.root.Close()
+	var result error
+	for i := len(s.changes) - 1; i >= 0; i-- {
+		change := s.changes[i]
+		if committed {
+			if change.original != "" {
+				result = errors.Join(result, s.root.Remove(change.original))
 			}
-			fpath, safe := utils.SafeJoin(scriptsDir, relPath)
-			if !safe {
-				continue
-			}
-			// 忽略符号链接条目，防止符号链接劫持
-			if f.Mode()&os.ModeSymlink != 0 {
-				continue
-			}
-			if f.FileInfo().IsDir() {
-				os.MkdirAll(fpath, 0755)
-				continue
-			}
-			os.MkdirAll(filepath.Dir(fpath), 0755)
-			// 防止写入既有符号链接导致向外逃逸覆盖
-			if fi, err := os.Lstat(fpath); err == nil && fi.Mode()&os.ModeSymlink != 0 {
-				_ = os.Remove(fpath)
-			}
-			if outFile, err := os.Create(fpath); err == nil {
-				if rc, err := f.Open(); err == nil {
-					io.Copy(outFile, rc)
-					rc.Close()
-				}
-				outFile.Close()
-			}
+		} else if change.original != "" {
+			result = errors.Join(result, s.root.Rename(change.original, change.name))
+		} else if err := s.root.Remove(change.name); err != nil && !os.IsNotExist(err) {
+			result = errors.Join(result, err)
 		}
 	}
+	return result
+}
+
+func (s *scriptRestore) apply(files []*zip.File) error {
+	dir := constant.ScriptsWorkDir
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	s.root = root
+	for _, f := range files {
+		name, ok := strings.CutPrefix(f.Name, "scripts/")
+		if !ok || !filepath.IsLocal(name) || f.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+		if f.FileInfo().IsDir() {
+			if err := root.MkdirAll(name, 0755); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := root.MkdirAll(filepath.Dir(name), 0755); err != nil {
+			return err
+		}
+		if err := s.write(name, f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// 每个文件完整读出后再替换，避免损坏的条目截断已有脚本。
+func (s *scriptRestore) write(name string, f *zip.File) error {
+	root := s.root
+	src, err := f.Open()
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	temp := filepath.Join(filepath.Dir(name), ".restore-"+xid.New().String())
+	out, err := root.OpenFile(temp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+	if err != nil {
+		return err
+	}
+	defer root.Remove(temp)
+	_, err = io.Copy(out, src)
+	closeErr := out.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	change := scriptChange{name: name}
+	if info, err := root.Lstat(name); err == nil {
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("脚本路径冲突 %s", name)
+		}
+		change.original = temp + ".old"
+		if err := root.Rename(name, change.original); err != nil {
+			return err
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	s.changes = append(s.changes, change)
+	return root.Rename(temp, name)
 }
 
 func (s *BackupService) addDirToZip(zipWriter *zip.Writer, srcDir, prefix string) error {
 	return filepath.Walk(srcDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
+		}
+		if !info.IsDir() && !info.Mode().IsRegular() {
+			return nil
 		}
 		relPath, err := filepath.Rel(srcDir, path)
 		if err != nil {
@@ -559,11 +688,13 @@ func (s *BackupService) GetBackupFile() string {
 	return string(setting.Value)
 }
 
-func (s *BackupService) ClearBackup() error {
-	filePath := s.GetBackupFile()
-	if filePath != "" {
-		os.Remove(filePath)
-		database.DB.Where(&models.Setting{Section: BackupSection, Key: BackupFileKey}).Delete(&models.Setting{})
+// 延时清理只处理下载时的文件，保留此后生成的备份。
+func (s *BackupService) ClearBackup(filePath string) error {
+	if filepath.Dir(filePath) != filepath.Clean(BackupDir) || !strings.HasPrefix(filepath.Base(filePath), "backup_") || filepath.Ext(filePath) != ".zip" {
+		return fmt.Errorf("无效备份路径")
 	}
-	return nil
+	if err := os.Remove(filePath); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return database.DB.Where(&models.Setting{Section: BackupSection, Key: BackupFileKey}).Where("value = ?", filePath).Delete(&models.Setting{}).Error
 }

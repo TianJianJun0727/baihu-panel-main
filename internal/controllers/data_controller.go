@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"github.com/engigu/baihu-panel/internal/constant"
 	"github.com/engigu/baihu-panel/internal/models"
 	"github.com/engigu/baihu-panel/internal/services"
 	"github.com/engigu/baihu-panel/internal/utils"
@@ -38,7 +39,11 @@ func (dc *DataController) ExportBusinessData(c *gin.Context) {
 // ImportBusinessData 导入业务数据
 func (dc *DataController) ImportBusinessData(c *gin.Context) {
 	var req models.ExportData
-	if err := c.ShouldBindJSON(&req); err != nil {
+	input := struct {
+		*models.ExportData
+		Tasks []services.ImportedTask `json:"tasks"`
+	}{ExportData: &req}
+	if err := c.ShouldBindJSON(&input); err != nil {
 		utils.BadRequest(c, err.Error())
 		return
 	}
@@ -48,26 +53,39 @@ func (dc *DataController) ImportBusinessData(c *gin.Context) {
 		return
 	}
 
-	// 停止相关的定时任务
-	if len(req.Tasks) > 0 {
-		for _, task := range req.Tasks {
-			dc.taskController.executorService.RemoveCronTask(task.ID)
-			dc.taskController.executorService.GetScheduler().StopTask(task.ID)
+	for _, item := range input.Tasks {
+		if err := item.Validate(); err != nil {
+			utils.BadRequest(c, err.Error())
+			return
 		}
+		if item.ID == "" {
+			utils.BadRequest(c, "导入任务缺少 ID")
+			return
+		}
+		if item.TriggerType == "" {
+			item.TriggerType = constant.TriggerTypeCron
+		}
+		if item.TriggerType == constant.TriggerTypeCron && item.Schedule != "" {
+			if err := dc.taskController.executorService.ValidateCron(item.Schedule); err != nil {
+				utils.BadRequest(c, "无效的cron表达式: "+err.Error())
+				return
+			}
+		}
+		req.Tasks = append(req.Tasks, item.Task)
 	}
-
-	// 导入数据
 	if err := dc.dataService.ImportBusinessData(&req); err != nil {
 		utils.ServerError(c, "导入失败: "+err.Error())
 		return
 	}
 
-	if len(req.Tasks) > 0 {
-		for i := range req.Tasks {
-			task := &req.Tasks[i]
-			if utils.DerefBool(task.Enabled, true) {
-				dc.taskController.executorService.AddCronTask(task)
-			}
+	// 数据提交成功后才替换调度，避免导入失败导致已有任务停跑。
+	executor := dc.taskController.executorService
+	for i := range req.Tasks {
+		task := &req.Tasks[i]
+		executor.RemoveCronTask(task.ID)
+		executor.GetScheduler().StopTask(task.ID)
+		if utils.DerefBool(task.Enabled, true) {
+			executor.AddCronTask(task)
 		}
 	}
 

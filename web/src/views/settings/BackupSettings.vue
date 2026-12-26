@@ -55,7 +55,7 @@ onMounted(status)
     </div>
     <div class="pt-5 space-y-3">
       <h3 class="font-semibold text-base">恢复数据</h3>
-      <p class="text-muted-foreground">仅使用可信备份。恢复将覆盖现有数据，请先下载当前备份。</p>
+      <p class="text-muted-foreground">仅使用可信备份。恢复将覆盖现有数据，请先下载当前备份。恢复后需重新生成 Webhook 密钥。</p>
       <input ref="picker" type="file" class="hidden" accept=".zip" @change="restore" />
       <Button variant="outline" :disabled="busy" @click="picker?.click()">选择备份文件</Button>
     </div>

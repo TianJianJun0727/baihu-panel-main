@@ -388,6 +388,11 @@ func (ec *EnvController) GetTags(c *gin.Context) {
 // DecryptSecret 解密变量的值
 // @Description 解密变量的值。需要传入OTP码或密码进行二次校验，OTP码优先
 func (ec *EnvController) DecryptSecret(c *gin.Context) {
+	// 兼容路由 POST /env/:id 也会匹配已移除的批量接口。
+	if c.Param("id") == "bulk_save" && strings.HasSuffix(c.FullPath(), "/env/:id") {
+		utils.NotFound(c, "接口不存在")
+		return
+	}
 	id := c.Param("id")
 	if id == "" {
 		utils.BadRequest(c, "无效的加密变量ID")

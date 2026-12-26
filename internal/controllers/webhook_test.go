@@ -67,7 +67,7 @@ func TestWebhook(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	for _, extra := range []string{`"webhook_delay":86401`, `"webhook_delay":-1`, `"type":"app"`} {
+	for _, extra := range []string{`"webhook_delay":86401`, `"webhook_delay":-1`, `"type":"app"`, `"agent_id":"legacy"`} {
 		post("/tasks", `{"name":"bad","command":"true","trigger_type":"webhook",`+extra+"}", "", "", 400)
 	}
 	command := `cat "$WEBHOOK_REQUEST_FILE" > "$WEBHOOK_REQUEST_ID.json"; echo "$WEBHOOK_REQUEST_FILE" >> paths`

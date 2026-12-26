@@ -89,8 +89,10 @@ func getRepoPhysicalPath(targetPath, dirName, sourceURL, branch string) string {
 // @Failure 400 {object} utils.Response
 // @Router /tasks [post]
 func (tc *TaskController) CreateTask(c *gin.Context) {
-	var req vo.TaskCreateReq
-
+	var req struct {
+		vo.TaskCreateReq
+		LegacyAgent string `json:"agent_id" binding:"isdefault"`
+	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		utils.BadRequest(c, err.Error())
 		return
@@ -290,14 +292,26 @@ func (tc *TaskController) UpdateTask(c *gin.Context) {
 	}
 
 	oldTask := tc.taskService.GetTaskByID(id)
+	if oldTask == nil {
+		utils.NotFound(c, "任务不存在")
+		return
+	}
 
-	var req vo.TaskUpdateReq
-
+	var req struct {
+		vo.TaskUpdateReq
+		LegacyAgent string `json:"agent_id" binding:"isdefault"`
+	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		utils.BadRequest(c, err.Error())
 		return
 	}
 
+	if req.Type == "" {
+		req.Type = oldTask.Type
+	}
+	if req.TriggerType == "" {
+		req.TriggerType = oldTask.TriggerType
+	}
 	if req.TriggerType == constant.TriggerTypeWebhook {
 		if req.Type != "" && req.Type != constant.TaskTypeNormal {
 			utils.BadRequest(c, "Webhook 仅支持本机普通任务")
@@ -344,7 +358,7 @@ func (tc *TaskController) UpdateTask(c *gin.Context) {
 			newAbsPath := getRepoPhysicalPath(repoCfg.TargetPath, repoCfg.RepoDirName, repoCfg.SourceURL, repoCfg.Branch)
 
 			var oldAbsPath string
-			if oldTask != nil && oldTask.Type == constant.TaskTypeRepo {
+			if oldTask.Type == constant.TaskTypeRepo {
 				if oldCfg := oldTask.GetRepoConfig(); oldCfg != nil {
 					oldAbsPath = getRepoPhysicalPath(oldCfg.TargetPath, oldCfg.RepoDirName, oldCfg.SourceURL, oldCfg.Branch)
 				}
@@ -358,7 +372,7 @@ func (tc *TaskController) UpdateTask(c *gin.Context) {
 				}
 			}
 		}
-	} else if oldTask != nil {
+	} else {
 		sourceID = oldTask.SourceID
 	}
 
